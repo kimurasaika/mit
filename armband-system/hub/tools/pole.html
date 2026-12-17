@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SafeFlow · Pole</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#f3f7fa;--sub:#9eaab7;--edge:#ffffff19;--a:#55ebc2;--bg:#090d12}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 Inter,system-ui,sans-serif;letter-spacing:-.015em;font-variant-numeric:tabular-nums}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 30% 42%,color-mix(in srgb,var(--a) 7%,transparent),transparent 56%);z-index:-1}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--edge);background:#141b23;border-radius:12px;padding:13px 18px;min-width:0}
+button{font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:9px;transition:.2s}
+button:hover{background:#222d37;border-color:#ffffff50}
+button:disabled{opacity:.5;cursor:wait}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--a);outline-offset:3px}
+button svg{width:18px;height:18px;flex:none}
+[hidden]{display:none!important}
+.shell{width:min(100%,1760px);margin:auto;min-height:100dvh;display:flex;flex-direction:column;padding:0 clamp(20px,4vw,88px)}
+header,footer,.line,.brand,nav,.tag,.actions{display:flex;align-items:center;gap:12px}
+header,footer,.line{justify-content:space-between}
+header{height:clamp(70px,10vh,104px);border-bottom:1px solid var(--edge)}
+.brand{font-size:23px;font-weight:750;letter-spacing:-.055em}
+.brand svg{width:34px;height:34px;color:#55ebc2}
+.brand span{color:#83919e;font-size:14px;border-left:1px solid #37414b;margin-left:5px;padding:4px 0 4px 18px;font-weight:500;letter-spacing:0}
+nav button,footer button{font-size:14px;background:transparent;padding:10px 14px}
+nav button:last-child{padding:11px}
+footer{min-height:68px;border-top:1px solid var(--edge);color:var(--sub);font-size:13px}
+footer button{border:none;color:#c6cfd9}
+.eyebrow,.tag,.mono{font:600 12px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--sub)}
+.tag{border-radius:30px;background:#ffffff06;padding:7px 13px;gap:8px;letter-spacing:.07em;border:1px solid var(--edge)}
+.tag:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.ok{color:#55ebc2}.warn{color:#ffbd65}
+#setup{width:min(100%,940px);margin:auto;padding:clamp(20px,4vh,52px) 0}
+h1,h2,p{margin:0}h1{font-size:clamp(34px,4vw,57px);line-height:1.13;letter-spacing:-.06em;font-weight:650}
+p{color:var(--sub);font-size:16px;margin-top:10px}
+.choices{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:clamp(22px,4vh,42px) 0 22px}
+.choices button{--tone:#55ebc2;position:relative;display:block;text-align:left;border-radius:22px;padding:clamp(16px,2.2vw,30px);background:linear-gradient(145deg,#171e27,#0e141a);overflow:hidden}
+.choices button:nth-child(2){--tone:#73b9ff}.choices button:nth-child(3){--tone:#ffb458}
+.choices button:hover{border-color:var(--tone);transform:translateY(-2px)}
+.choices button[aria-pressed=true]{border-color:var(--tone);box-shadow:inset 0 0 0 1px var(--tone);background:linear-gradient(140deg,color-mix(in srgb,var(--tone) 14%,#10171d),#0e161e)}
+.choices button:before{content:"";position:absolute;width:106%;aspect-ratio:1;bottom:-35%;right:-46%;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 16px,var(--tone) 17px,transparent 18px);opacity:.15;pointer-events:none}
+.choices button:after{content:"";position:absolute;right:20px;top:20px;width:15px;height:15px;border-radius:100%;border:2px solid #44505a}
+.choices button[aria-pressed=true]:after{box-shadow:inset 0 0 0 3px #10171d;background:var(--tone);border-color:var(--tone)}
+.choices b{font-size:clamp(68px,min(9vw,13vh),132px);letter-spacing:-.08em;line-height:1.1;display:block;font-weight:650;margin:6px 0 18px;color:var(--tone)}
+.choices span{position:relative}.choices small{display:block;font-size:13px;font-weight:500;color:var(--sub);margin-top:4px}
+#config{min-height:76px;padding:12px 16px;border:1px solid var(--edge);border-radius:14px;background:#ffffff03;display:flex;align-items:center;gap:16px;color:#c5cfdb;font-size:14px}
+#connect{display:flex;align-items:center;width:100%;gap:16px}input{width:100%;background:#090d12}
+#config b{color:var(--ink);white-space:nowrap}
+.actions{margin-top:20px;flex-wrap:wrap}.primary{background:var(--a);color:#071419;border:none;min-width:200px}.primary:hover{background:color-mix(in srgb,var(--a),white 18%)}
+.actions button{padding:15px 24px}
+#stage{flex:1;display:grid;grid-template-columns:1.12fr 1fr;align-items:center;gap:4vw;padding:24px 0}
+.dial{position:relative;isolation:isolate;aspect-ratio:1;width:min(100%,69vh);display:grid;place-items:center;justify-self:center;text-align:center}
+.dial svg{position:absolute;inset:0;width:100%;height:100%;color:var(--a);z-index:-1}
+#sweep{transform-origin:300px 300px;animation:rotate 16s linear infinite}
+@keyframes rotate{to{transform:rotate(360deg)}}
+.dial>div{display:grid;justify-items:center}
+#big{font-weight:720;letter-spacing:-.048em;font-size:min(20vw,31vh,430px);padding-right:.048em;line-height:1;color:var(--a)}
+.dial h2{font-size:clamp(20px,min(2.7vw,4vh),50px);letter-spacing:.27em;text-indent:.27em;font-weight:620}
+#role{color:#b9c7d0;margin-top:14px;font-size:clamp(12px,1.3vw,22px);font-weight:500}
+.telemetry{width:100%;max-width:740px;min-width:0;justify-self:center}
+.panel{border:1px solid var(--edge);border-radius:24px;background:linear-gradient(150deg,#151d27,#0e151c);padding:clamp(18px,2.45vw,42px)}
+.panel .line{flex-wrap:wrap}
+#distance{font-size:clamp(70px,min(8vw,13vh),170px);line-height:1;font-weight:620;letter-spacing:-.075em}
+.unit{font-size:clamp(30px,3.5vw,66px);color:#7b8b9e;padding-left:.25em}
+.measure{margin:clamp(12px,2.5vh,32px) 0 7px}
+#hint{font-size:14px;color:var(--sub);min-height:20px}
+.signal{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:clamp(18px,3vh,36px) 0 10px;border-top:1px solid var(--edge);padding-top:20px}
+.signal b{display:block;font-size:clamp(22px,2.3vw,40px);font-weight:600;letter-spacing:-.035em;margin-top:5px}
+#chart{display:block;width:100%;height:clamp(50px,9vh,120px);margin-top:10px;color:var(--a)}
+.axis{display:flex;justify-content:space-between;font:12px ui-monospace,monospace;color:#94a4b4}
+#hostTools{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+#hostTools>*{flex:auto;font-size:14px;min-width:0;padding:11px 12px}
+#ip{max-width:100%;font-family:ui-monospace,monospace}
+#connection{color:var(--sub);font-size:14px;margin:14px 3px 0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#connection i{background:#1a222e;border-radius:7px;padding:4px 9px;font-style:normal;font-weight:650}
+#message{margin-top:12px;color:#ffbf68;line-height:1.5}#message:empty{display:none}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#dfeaf0;color:#081318;box-shadow:0 12px 40px #0007;font-weight:600;padding:13px 20px;border-radius:12px;z-index:5}
+@media(max-width:800px){
+ .shell{padding:0 18px}.brand span{display:none}#stage{grid-template-columns:1fr;gap:18px}.dial{width:min(82vw,40vh)}#big{font-size:min(35vw,18vh)}.dial h2{font-size:18px}
+ #role{margin-top:6px}.choices{gap:8px}.choices button{padding:13px;border-radius:14px}.choices button:after{top:12px;right:10px;width:11px;height:11px}.choices b{font-size:12vw}
+ .choices small{display:none}.choices span{font-size:13px}#config,#connect{align-items:stretch;flex-direction:column;gap:7px}
+ .actions button{flex:auto;min-width:0;padding:14px}.panel{padding:18px}.signal{padding-top:10px;margin:12px 0 0}#distance{font-size:64px}
+ header{height:68px}.brand{font-size:19px;gap:6px}.brand svg{width:27px}nav{gap:6px}nav button{font-size:12px;padding:10px}footer{font-size:12px}footer button{padding:8px}#foot{max-width:67%}
+}
+@media(prefers-reduced-motion:reduce){#sweep{animation:none}*{transition:none!important}}
+</style></head>
+<body>
+<div class="shell">
+<header><div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+<path d="M18 3 31 10V20Q30 27 18 33 6 27 5 20V10Z"/><path d="M10 18h4l3-6 3 12 3-6h3" stroke-width="2.5"/></svg>SafeFlow<span>BLE receiver</span></div>
+<nav><button id="change" hidden>Change pole</button><button id="full" aria-label="Toggle full screen" title="Full screen">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button></nav></header>
+<main id="setup">
+<h1>Choose this laptop’s pole</h1>
+<p>Use a different number at each table. Start Pole 1 first.</p>
+<div class="choices" role="group" aria-label="Pole number">
+<button data-n="1"><span class="eyebrow">Pole</span><b>01</b><span>Map host</span><small>Starts the room map</small></button>
+<button data-n="2"><span class="eyebrow">Pole</span><b>02</b><span>Receiver</span><small>Joins Pole 1</small></button>
+<button data-n="3"><span class="eyebrow">Pole</span><b>03</b><span>Receiver</span><small>Joins Pole 1</small></button>
+</div>
+<div id="config"><div id="host"><b>Host on this Wi-Fi</b><br>Use a trusted private network. Starting the host shares the map with devices that have your link.</div>
+<label id="connect" hidden><b>Join link</b><input id="link" type="password" autocomplete="off" placeholder="Paste the private link from Pole 1" spellcheck="false"></label></div>
+<div class="actions"><button class="primary" id="start">Start Pole 1</button><button id="preview">Preview display</button></div>
+<div id="message" role="alert"></div>
+</main>
+<main id="stage" hidden>
+<div class="dial">
+<svg viewBox="0 0 600 600" fill="none" aria-hidden="true">
+<defs><radialGradient id="halo"><stop offset="0" stop-color="currentColor" stop-opacity=".12"/><stop offset="1" stop-color="currentColor" stop-opacity=".015"/></radialGradient></defs>
+<circle cx="300" cy="300" r="290" fill="url(#halo)" stroke="currentColor" stroke-opacity=".12"/>
+<circle cx="300" cy="300" r="268" stroke="currentColor" stroke-opacity=".35" stroke-width="9" stroke-dasharray="1.5 8.5" pathLength="1800"/>
+<circle cx="300" cy="300" r="248" stroke="currentColor" stroke-opacity=".24"/>
+<circle cx="300" cy="300" r="212" stroke="currentColor" stroke-opacity=".1"/>
+<path d="M300 14v30m0 512v30M14 300h30m512 0h30" stroke="currentColor" stroke-width="3"/>
+<g id="sweep"><path d="M300 52A248 248 0 0 1 548 300" stroke="currentColor" stroke-width="3"/><circle cx="548" cy="300" r="8" fill="currentColor"/></g>
+</svg><div><h2>POLE</h2><div id="big">01</div><div id="role">Map host</div></div></div>
+<div class="telemetry">
+<div class="panel">
+<div class="line"><span class="eyebrow">Band · arm-fab0</span><span class="tag" id="badge" role="status">Starting</span></div>
+<div class="measure"><span id="distance">—</span><span class="unit">m</span></div>
+<div id="hint">Waiting for the band</div>
+<div class="signal"><div><span class="eyebrow">Signal</span><b id="rssi">—</b></div><div><span class="eyebrow">Samples / sec</span><b id="rate">—</b></div></div>
+<svg id="chart" viewBox="0 0 400 90" preserveAspectRatio="none" aria-label="Signal strength over the last 30 seconds">
+<defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".26"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+<path d="M0 8H400 M0 45H400 M0 82H400" stroke="#ffffff1c" stroke-dasharray="3 5"/>
+<path id="area" fill="url(#fade)"/><path id="curve" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
+<div class="axis"><span>−30 s</span><span>Now</span></div>
+</div>
+<div id="hostTools" hidden><select id="ip" aria-label="Host address"></select><button id="copy" class="primary">Copy join link</button><button id="map">Open map ↗</button></div>
+<div id="connection"></div>
+</div>
+</main>
+<footer><span id="foot">SafeFlow · Bluetooth Low Energy</span><button id="quit">Quit receiver</button></footer>
+</div>
+<div id="toast" role="status" hidden></div>
+<script>
+const $=id=>document.getElementById(id);
+const key=location.hash.slice(1)||sessionStorage.getItem("sf-dashboard");
+if(key)sessionStorage.setItem("sf-dashboard",key);
+history.replaceState(null,"",location.pathname);
+const colors=["","#55ebc2","#73b9ff","#ffb458"];
+let n=Number(localStorage.getItem("sf-pole-number"))||1;
+let active=false,points=[],last=-1,quit=false,toastTimer,lock,pending=false;
+function toast(text){
+  $("toast").hidden=false;$("toast").textContent=text;
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").hidden=true,3200);
+}
+async function post(path,body={}){
+  const res=await fetch("/"+path,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-Session":key},
+    body:JSON.stringify(body),signal:AbortSignal.timeout(3200)});
+  if(res.status===403)throw Error("Reopen SafeFlow from the launcher.");
+  const data=await res.json();
+  if(!res.ok)throw Error(data.error||"Receiver not available.");
+  return data;
+}
+function choose(num){
+  n=colors[num]?num:1;
+  document.documentElement.style.setProperty("--a",colors[n]);
+  document.querySelectorAll("[data-n]").forEach(b=>b.setAttribute("aria-pressed",Number(b.dataset.n)===n));
+  $("host").hidden=n!==1;$("connect").hidden=n===1;$("start").textContent=n===1?"Start Pole 1":"Join as Pole "+n;
+  $("message").textContent="";$("big").textContent="0"+n;$("role").textContent=n===1?"Map host":"Receiver";
+}
+document.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>choose(Number(b.dataset.n)));
+choose(n);
+async function wake(){
+  if(!active||document.hidden||lock||!navigator.wakeLock)return;
+  try{lock=await navigator.wakeLock.request("screen");lock.addEventListener("release",()=>lock=null)}catch{}
+}
+document.addEventListener("visibilitychange",wake);
+$("full").onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>toast("Use your browser’s full-screen shortcut."));
+function display(on){
+  active=on;
+  $("setup").hidden=on;$("stage").hidden=!on;$("change").hidden=!on;
+  $("hostTools").hidden=true;
+  document.title=on?"Pole 0"+n+" · SafeFlow":"SafeFlow · Pole";
+  if(on)wake();
+  else{
+    lock?.release();points=[];last=-1;$("foot").textContent="SafeFlow · Bluetooth Low Energy";
+    sessionStorage.removeItem("sf-edit-"+location.origin);
+  }
+}
+function draw(value){
+  points.push(value);points=points.slice(-31);
+  let lines="",area="",start=0;
+  points.forEach((v,i)=>{
+    if(v==null)return;
+    const x=400-(points.length-1-i)*400/30, y=Math.max(4,Math.min(86,(-v-35)*1.3));
+    const move=points[i-1]==null;
+    if(move)start=x;
+    const segment=(move?"M":"L")+x+" "+y;
+    lines+=segment;area+=segment;
+    if(points[i+1]==null)area+="L"+x+" 90L"+start+" 90Z";
+  });
+  $("curve").setAttribute("d",lines);$("area").setAttribute("d",area);
+}
+function render(s){
+  const r=s.reading,host=s.status==="hosting",preview=s.status==="preview";
+  const label={hosting:"Hosting",online:"Connected",unplaced:"Not placed",retry:"Reconnecting",denied:"Link expired",refused:"Report refused",preview:"Preview",starting:"Starting"};
+  $("badge").textContent=label[s.status]||"Waiting";
+  $("badge").className="tag "+(host||s.status==="online"?"ok":"warn");
+  $("distance").textContent=r?r.d.toFixed(1):"—";
+  $("hint").textContent=preview?"Simulated readings · no data sent":r?"Estimated distance · "+(r.calibrated?"calibrated":"default calibration"):"Listening for SF-arm-fab0…";
+  $("rate").textContent=r?(r.n/5).toFixed(1):"—";
+  $("rssi").textContent=r?r.rssi+" dBm":"—";
+  if(s.elapsed!=null&&last!==s.elapsed){
+    if(preview&&!points.length)for(let j=30;j>0;j--)draw(-68+6*Math.sin((s.elapsed-j)*.65)+Math.cos((s.elapsed-j)*2));
+    draw(r?.rssi);last=s.elapsed;
+  }
+  $("hostTools").hidden=!host;
+  const c=$("connection");
+  if(host){
+    c.replaceChildren();
+    s.peers.forEach((on,k)=>{
+      const badge=document.createElement("i");badge.textContent="Pole "+(k+1)+(on?" online":" offline");
+      badge.className=on?"ok":"";c.append(badge);
+    });
+    if(s.addresses.join()!==$("ip").dataset.ips){
+      const was=$("ip").value;
+      $("ip").replaceChildren(...s.addresses.map(ip=>new Option(ip,ip)));
+      if(s.addresses.includes(was))$("ip").value=was;
+      $("ip").dataset.ips=s.addresses.join();
+    }
+    $("copy").disabled=!s.addresses.length;
+    if(!s.addresses.length)c.append("Join a private Wi-Fi network to share.");
+  }else c.textContent=({preview:"Preview only · Bluetooth and reporting are off",online:"Reporting to Pole 1 · "+s.sent+" updates received",
+    denied:"Choose Change pole and paste a new join link from Pole 1.",refused:"Check that Pole 1 is running in live mode.",
+    unplaced:"Connected · place this receiver on the host’s map.",retry:"Can’t reach Pole 1. Check that both laptops are on the same Wi-Fi."})[s.status]||"Starting receiver…";
+  $("foot").textContent=(s.source||"Starting")+"  ·  "+new Date((s.elapsed||0)*1000).toISOString().slice(11,19);
+}
+async function start(preview){
+  if(pending)return;
+  let link=$("link").value.trim();
+  if(n!==1&&!preview&&!link){$("link").focus();$("message").textContent="Paste the link from Pole 1 first.";return}
+  pending=true;
+  if(!document.fullscreenElement)document.documentElement.requestFullscreen?.().catch(()=>{});
+  try{
+    await post("start",{number:n,preview,link:n===1||preview?"":link});
+    $("link").value="";localStorage.setItem("sf-pole-number",n);
+    display(true);render({status:"starting"});await new Promise(resolve=>setTimeout(resolve,300));
+  }catch(e){$("message").textContent=e.message}
+  finally{pending=false}
+}
+$("start").onclick=()=>start(false);$("preview").onclick=()=>start(true);
+$("link").onkeydown=e=>{if(e.key==="Enter")start(false)};
+$("change").onclick=async()=>{
+  pending=true;
+  try{await post("stop");display(false);await new Promise(resolve=>setTimeout(resolve,800))}
+  catch{toast("Receiver unavailable. Reopen the launcher.")}finally{pending=false}
+};
+$("copy").onclick=async()=>{
+  try{
+    const result=await post("link",{host:$("ip").value});
+    try{await navigator.clipboard.writeText(result.link);toast("Private link copied. Share only with your receivers.")}
+    catch{prompt("Copy this private link",result.link)}
+  }catch{toast("Check the laptop’s Wi-Fi address.")}
+};
+$("map").onclick=()=>{
+  sessionStorage.setItem("sf-edit-"+location.origin,key);
+  window.open("/map.html?map=/api/map","_blank");
+};
+$("quit").onclick=async()=>{
+  if(active&&n===1&&!$("hostTools").hidden&&!confirm("Stop the map and disconnect the receivers?"))return;
+  quit=true;await post("quit").catch(()=>{});display(false);
+  if(document.fullscreenElement)document.exitFullscreen();
+  sessionStorage.removeItem("sf-dashboard");$("setup").innerHTML="<h1>Receiver stopped</h1><p>You can close this tab.</p>";
+  $("quit").hidden=true;
+};
+let busy=false;
+async function poll(){
+  if(quit||pending||busy)return;
+  busy=true;
+  try{
+    const s=await post("status");
+    if(pending||quit)return;
+    if(s.status==="error"){if(active)display(false);$("message").textContent=s.message}
+    else if(s.status!=="idle"){
+      if(!active||n!==s.number){choose(s.number);display(true)}
+      render(s);
+    }else if(active)display(false);
+  }catch(e){
+    display(false);$("message").textContent="Receiver unavailable. Reopen SafeFlow from the launcher.";
+  }finally{busy=false}
+}
+poll();setInterval(poll,700);
+</script></body></html>
