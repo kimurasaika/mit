@@ -22,6 +22,18 @@ class PoleTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 app.parse_link(url)
 
+    def test_venue_subnet(self):
+        from types import SimpleNamespace
+        import ipaddress
+        local = SimpleNamespace(is_IPv4=True, ip="192.0.2.7", network_prefix=24)
+        fake = SimpleNamespace(get_adapters=lambda: [SimpleNamespace(ips=[local])])
+        with patch.dict(sys.modules, {"ifaddr":fake}), patch.object(
+                ipaddress.IPv4Address, "is_global", new=True):
+            self.assertEqual(app.lan_ip("192.0.2.21"), "192.0.2.21")
+            for ip in ("192.0.2.255", "192.0.2.0", "192.0.3.7"):
+                with self.assertRaises(ValueError):
+                    app.lan_ip(ip)
+
     def test_local_ui(self):
         c = app.Console()
         server = app.dashboard(c)

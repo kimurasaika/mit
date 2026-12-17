@@ -7,8 +7,8 @@ firmware is needed if the band already advertises as `SF-arm-fab0`.
 
 ## Double-click the desktop app
 
-[Download for Windows x64](https://github.com/kimurasaika/mit/releases/download/pole-v1.0.0/SafeFlow-Pole-Windows.exe)
-or [download for Mac](https://github.com/kimurasaika/mit/releases/download/pole-v1.0.0/SafeFlow-Pole-Mac.zip).
+[Download for Windows x64](https://github.com/kimurasaika/mit/releases/download/pole-v1.0.1/SafeFlow-Pole-Windows.exe)
+or [download for Mac](https://github.com/kimurasaika/mit/releases/download/pole-v1.0.1/SafeFlow-Pole-Mac.zip).
 Use the same app on all three laptops. No Git checkout is required.
 
 1. Join the same trusted private Wi-Fi network and enable Bluetooth. Windows bundles the runtime.
@@ -29,14 +29,14 @@ Use the same app on all three laptops. No Git checkout is required.
 
 Both launchers are unsigned. The Windows package passed its self-test. The Mac launcher
 was checked on Windows and still needs testing on a physical Mac. If your OS blocks the
-launcher, use the [source instructions](https://github.com/kimurasaika/mit/blob/pole-v1.0.0/armband-system/docs/LIVE-MAP.md#run-the-same-ui-from-source).
+launcher, use the [source instructions](https://github.com/kimurasaika/mit/blob/pole-v1.0.1/armband-system/docs/LIVE-MAP.md#run-the-same-ui-from-source).
 
 Designed for SF-arm-fab0. Table positions and BLE distances are approximate. Prototype only.
 Not safety-certified.
 
 ### Run the same UI from source
 
-From `armband-system/hub` with Python 3.12, run `python -m pip install bleak==3.1.0`
+From `armband-system/hub` with Python 3.12, run `python -m pip install bleak==3.1.0 ifaddr==0.2.0`
 in your environment, then `python tools/pole_app.py`. Use `python3` on macOS if needed.
 The app uses `~/.safeflow/pole/room.json` and optionally `~/.safeflow/pole/ble_cal.json`.
 It reads a running local scanner on 8099 automatically. It does not save worker positions.
@@ -46,7 +46,7 @@ Run `python -I -B tools/test_pole_app.py` for hardware-free tests. To rebuild th
 on Windows use uv with an output folder outside this repository.
 
 ```powershell
-uv run --isolated --no-project --python 3.12 --with pyinstaller==6.22.3 --with bleak==3.1.0 python tools/build_pole.py "$HOME/Downloads/SafeFlow Pole"
+uv run --isolated --no-project --python 3.12 --with pyinstaller==6.22.3 --with bleak==3.1.0 --with ifaddr==0.2.0 python tools/build_pole.py "$HOME/Downloads/SafeFlow Pole"
 ```
 
 The manual receiver and server commands below are alternatives to the app.

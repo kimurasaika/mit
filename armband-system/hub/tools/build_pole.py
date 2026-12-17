@@ -1,5 +1,5 @@
 """Build the shareable pole downloads in a directory outside the repo.
-Run with Python 3.12, bleak==3.1.0 and pyinstaller==6.22.3 on Windows.
+Run with Python 3.12, bleak==3.1.0, ifaddr==0.2.0 and pyinstaller==6.22.3 on Windows.
 """
 import argparse
 import base64
@@ -51,7 +51,7 @@ __BUNDLE__
 SAFEEOF
 printf '%s  pole.zip\n' "__SHA__" | /usr/bin/shasum -a 256 -c -
 /usr/bin/unzip -oq pole.zip -d app
-"$bin" run --no-project --managed-python --python 3.12 --with bleak==3.1.0 python -B app/pole_app.py
+"$bin" run --no-project --managed-python --python 3.12 --with bleak==3.1.0 --with ifaddr==0.2.0 python -B app/pole_app.py
 '''
 
 
@@ -83,7 +83,7 @@ def windows(out):
             if license_path.exists():
                 file.write(license_path.read_text(encoding="utf-8",errors="replace"))
             for dist in importlib.metadata.distributions():
-                if dist.name.lower().startswith(("bleak","winrt","typing_extensions")):
+                if dist.name.lower().startswith(("bleak","winrt","typing_extensions","ifaddr")):
                     for item in dist.files or []:
                         if "license" in item.name.lower():
                             file.write("\n\n" + dist.name + " " + dist.version + "\n")

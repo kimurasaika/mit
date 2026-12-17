@@ -29,9 +29,27 @@ HOME = Path.home() / ".safeflow" / "pole"
 NETWORKS = tuple(map(ipaddress.ip_network, ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","127.0.0.0/8")))
 
 
+def on_local_subnet(ip):
+    """Some venue routers use non-RFC1918 addresses. Require a directly attached LAN."""
+    if not ip.is_global or ip.is_multicast:
+        return False
+    try:
+        import ifaddr
+        for adapter in ifaddr.get_adapters():
+            for local in adapter.ips:
+                if not local.is_IPv4 or not 16 <= local.network_prefix <= 30:
+                    continue
+                network = ipaddress.ip_network((local.ip, local.network_prefix), strict=False)
+                if ip in network and ip not in (network.network_address, network.broadcast_address):
+                    return True
+    except (ImportError, OSError, ValueError):
+        pass
+    return False
+
+
 def lan_ip(value):
     ip = ipaddress.IPv4Address(value)
-    if not any(ip in net for net in NETWORKS):
+    if not any(ip in net for net in NETWORKS) and not on_local_subnet(ip):
         raise ValueError("Use the private Wi-Fi address from Pole 1.")
     return str(ip)
 
@@ -72,6 +90,10 @@ def parse_link(value):
 
 def transmit(host, token, pole, rows):
     """Local IPv4 only. Do not follow redirects or use the system proxy."""
+    try:
+        host = lan_ip(host)  # Stop reporting if the user leaves the venue network.
+    except ValueError:
+        return "retry"
     conn = http.client.HTTPConnection(host, PORT, timeout=1.6)
     packet = dict(v=1, kind="pc", pole=IDS[pole], label=f"Pole {pole}", token=token, readings=rows)
     try:
@@ -294,6 +316,8 @@ def dashboard(console):
 def check_package():
     """Smoke test the frozen app without opening a browser or using Bluetooth."""
     import bleak
+    import ifaddr
+    assert ifaddr.get_adapters
     if sys.platform == "win32":
         from bleak.backends.winrt.scanner import BleakScannerWinRT
         assert BleakScannerWinRT

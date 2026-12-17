@@ -1,6 +1,6 @@
 # SafeFlow dashboards
 
-**[Download SafeFlow Pole for Mac or Windows](https://github.com/kimurasaika/mit/releases/tag/pole-v1.0.0)** · Double-click, choose a pole and join the map.
+**[Download SafeFlow Pole for Mac or Windows](https://github.com/kimurasaika/mit/releases/tag/pole-v1.0.1)** · Double-click, choose a pole and join the map.
 
 **[Join the BLE live map](armband-system/docs/LIVE-MAP.md)** with a laptop or Android phone. Includes the three-receiver setup and simulation.
 
