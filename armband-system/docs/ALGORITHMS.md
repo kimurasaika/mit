@@ -1821,6 +1821,26 @@ hanging beside a stool); the band then says `stand`, honestly.
 - `pose` / `tilt` are `null` while nothing is calibrated, while `removed`, and when the
   IMU is missing or stopped (no sample for `IMU_STALE_MS` 1 s; the filter restarts when it comes back).
 
+**Built-in references (kit band, 2026-12-17).** The kit envs (`armband_kit`, `bringup_kit`)
+build with `POSE_DEFAULT_REFS=1`: while no stand / sit / lie is stored, the tracker uses
+`POSE_DEFAULT_VEC` (`calib.h`), the references of the kit band arm-fab0 from its wizard
+(hub telemetry `acc` during the three 5-s captures), with the same rule as above:
+
+| posture | unit gravity vector (x, y, z), sensor axes | angle from stand |
+|---|---|---|
+| stand (arms relaxed, the upper arm hangs) | -0.075, 0.995, 0.068 | 0 |
+| sit (hands on the thighs) | -0.321, 0.884, 0.340 | 22 deg |
+| lie (on the back, the upper arm level) | -0.992, 0.020, 0.127 | 84 deg |
+
+So without a calibration: the nearest of these within 35 deg is the posture (in practice
+tilt under ~11 deg = stand, ~11-57 deg toward the sit direction = sit, toward the lie
+direction = lie, the arm raised forward or overhead = `unknown`), and `tilt` and `carry`
+(section 18) use the built-in stand. Any stored pose turns all three off: a wearer's own
+calibration is used alone (a partial one gives only the poses captured). `calib clear`
+brings them back; `calib show` logs them. They fit the kit band worn as arm-fab0 was (the
+LIS3DHTR y axis up the arm); another arm, a flipped band or another housing can read sit
+as unknown or lie wrong, so calibrate the wearer for a demo. Other envs: 0 (unchanged).
+
 **Quick calibrations** (same command, other `pose` values):
 
 | item | capture | result |
@@ -1865,7 +1885,8 @@ empty, `--cal-file PATH` to keep the store across runs). `full_shift` 4 h: stand
 working, sit while resting, lie after the fall, `null` while removed; 8 changes, no
 flicker.
 
-**Tests** (`test/test_calib`, 19): command parsing, capture ok / moving (shake and slow
+**Tests** (`test/test_calib`, 20): built-in references (real arm-fab0 samples: stand,
+sit, lie, arm forward = unknown; a stored pose turns them off), command parsing, capture ok / moving (shake and slow
 turn) / bad g / no data, classify with noise + unknown, hysteresis + hold + tilt
 deadband, blob round trip + damage, app events / telemetry / status / OLED, fail
 moving / busy / no imu, persistence across a reboot + clear, unsaved, `pose` null when
@@ -1905,7 +1926,8 @@ search therefore takes the shortest lag that is a local peak within 60 % of the 
 
 **Rules.** `hammer` = arm rhythm >= 0.35 at 1.6-3.6 Hz, `dyn` >= 0.30 g, `jerk` >= 0.15 g.
 `carry` = step rhythm >= 0.30 at 1.4-2.6 Hz, 0.12 <= `range` < 0.9 g, `swing` <= 12 deg,
-`jerk` < 0.15 g and `tilt` 15-75 deg (needs the stand calibration, section 17). Reported
+`jerk` < 0.15 g and `tilt` 15-75 deg (needs a stand reference: the calibrated one, or on
+the kit band the built-in one while no pose is calibrated, section 17). Reported
 after 2 windows in a row (2 s), dropped after 3 windows without it. While `carry`, `pose`
 reports `stand` instead of `sit` (the arm is held like sitting, but the wearer walks).
 

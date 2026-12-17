@@ -230,14 +230,18 @@ void PoseTracker::clearRefs() {
     ref_[i][0] = ref_[i][1] = ref_[i][2] = 0;
   }
   nRef_ = 0;
+  defaults_ = false;
   reset();
 }
 
-void PoseTracker::setRefs(const CalData& d) {
+void PoseTracker::setRefs(const CalData& d, bool useDefaults) {
+  bool any = false;
+  for (int i = 0; i < CAL_POSES; ++i) any = any || d.stored((CalItem)i);
+  defaults_ = useDefaults && !any;  // the wearer's own references always win, all or nothing
   nRef_ = 0;
   for (int i = 0; i < CAL_POSES; ++i) {
-    hasRef_[i] = d.stored((CalItem)i);
-    for (int k = 0; k < 3; ++k) ref_[i][k] = d.vec[i][k];
+    hasRef_[i] = defaults_ || d.stored((CalItem)i);
+    for (int k = 0; k < 3; ++k) ref_[i][k] = defaults_ ? POSE_DEFAULT_VEC[i][k] : d.vec[i][k];
     if (hasRef_[i]) ++nRef_;
   }
   // a pose whose reference is gone cannot stay current

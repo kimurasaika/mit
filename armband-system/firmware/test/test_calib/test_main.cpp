@@ -436,6 +436,55 @@ static void test_tracker_classify_with_noise() {
   TEST_ASSERT_EQUAL((int)Pose::Unknown, (int)q.pose());
 }
 
+// Built-in references (POSE_DEFAULT_REFS, kit envs): pose without a calibration, from the kit band's
+// own wizard values. Samples below are hub telemetry acc of arm-fab0 (2026-12-17) in each posture.
+static void test_tracker_builtin_defaults() {
+  PoseTracker p;
+  CalData none;
+  p.setRefs(none);
+  TEST_ASSERT_FALSE(p.calibrated());
+  TEST_ASSERT_FALSE(p.defaults());
+  p.setRefs(none, true);
+  TEST_ASSERT_TRUE(p.calibrated());
+  TEST_ASSERT_TRUE(p.defaults());
+  TEST_ASSERT_FLOAT_WITHIN(1.0f, 22.1f, vecAngleDeg(POSE_DEFAULT_VEC[0], POSE_DEFAULT_VEC[1]));
+  TEST_ASSERT_FLOAT_WITHIN(1.0f, 84.1f, vecAngleDeg(POSE_DEFAULT_VEC[0], POSE_DEFAULT_VEC[2]));
+  for (int i = 0; i < 3; ++i)
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 1.0f, sqrtf(POSE_DEFAULT_VEC[i][0] * POSE_DEFAULT_VEC[i][0] +
+                                                POSE_DEFAULT_VEC[i][1] * POSE_DEFAULT_VEC[i][1] +
+                                                POSE_DEFAULT_VEC[i][2] * POSE_DEFAULT_VEC[i][2]));
+  OrientImu im;
+  im.noise = 0.05f;
+  uint32_t t = 0;
+  im.set(0.018f, 0.98f, 0.042f);  // standing, a minute after the wizard (tilt 7)
+  track(p, im, t, 4000);
+  TEST_ASSERT_EQUAL((int)Pose::Stand, (int)p.pose());
+  TEST_ASSERT_FLOAT_WITHIN(3.5f, 5.5f, p.tiltDeg());
+  im.set(-0.329f, 0.879f, 0.338f);  // sitting
+  track(p, im, t, 6000);
+  TEST_ASSERT_EQUAL((int)Pose::Sit, (int)p.pose());
+  TEST_ASSERT_FLOAT_WITHIN(4.0f, 23.0f, p.tiltDeg());
+  im.set(-0.994f, 0.021f, 0.122f);  // lying
+  track(p, im, t, 6000);
+  TEST_ASSERT_EQUAL((int)Pose::Lie, (int)p.pose());
+  im.set(0.0f, 0.0f, 1.0f);  // the arm raised straight forward: far from every reference
+  track(p, im, t, 6000);
+  TEST_ASSERT_EQUAL((int)Pose::Unknown, (int)p.pose());
+  // the wearer's own calibration wins, all or nothing: one stored pose = no built-in ones
+  CalData only;
+  only.vec[0][0] = 1;
+  only.mark(CalItem::Stand, 1);
+  p.setRefs(only, true);
+  TEST_ASSERT_FALSE(p.defaults());
+  TEST_ASSERT_TRUE(isnan(p.angleDeg(1)));
+  TEST_ASSERT_FALSE(isnan(p.angleDeg(0)));
+  p.setRefs(none, true);  // calibration cleared: back to the built-in ones
+  TEST_ASSERT_TRUE(p.defaults());
+  p.clearRefs();
+  TEST_ASSERT_FALSE(p.defaults());
+  TEST_ASSERT_FALSE(p.calibrated());
+}
+
 static void test_tracker_hysteresis_and_hold() {
   PoseTracker p;
   p.setRefs(threePoses());
@@ -1101,6 +1150,7 @@ int main(int, char**) {
   RUN_TEST(test_capture_moving_shake_and_slow_turn);
   RUN_TEST(test_capture_bad_g_and_no_data);
   RUN_TEST(test_tracker_classify_with_noise);
+  RUN_TEST(test_tracker_builtin_defaults);
   RUN_TEST(test_tracker_hysteresis_and_hold);
   RUN_TEST(test_blob_round_trip_and_damage);
   RUN_TEST(test_app_capture_events_telemetry_status);

@@ -21,6 +21,11 @@ A new flash keeps the stored calibration (same partition table). `calib clear` e
 The presenter wears the band on the upper arm, as it will be worn in the demo. Keep the arm the same way in
 each posture every time: posture is "which of the calibrated arm directions is the arm in now".
 
+Without this step the kit band (`armband_kit` firmware) still reports `pose` / `tilt` from built-in references:
+the stand / sit / lie directions of the kit band arm-fab0 (ALGORITHMS.md section 17). They fit when the band
+is worn the same way (same arm, same side out); calibrating the presenter is still the reliable way, and any
+calibrated pose replaces all three.
+
 | posture | how | why |
 |---|---|---|
 | stand | stand straight, arms relaxed and hanging at the sides | the reference: `tilt` is measured from it |

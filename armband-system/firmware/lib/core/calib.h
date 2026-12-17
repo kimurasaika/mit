@@ -19,6 +19,10 @@
 //            one POSE_HYST_DEG beyond the limit; a new candidate must hold POSE_HOLD_MS.
 //   tilt     angle between the low-passed gravity and the stand reference (arm raise /
 //            lean), reported in whole degrees, changed only by >= TILT_DEADBAND_DEG.
+//   built-in POSE_DEFAULT_REFS=1 (kit band envs): with NO stand / sit / lie stored, the
+//            tracker uses POSE_DEFAULT_VEC, the references of the kit band arm-fab0
+//            (wizard 2026-12-17), with the same nearest-reference rule. Any stored pose
+//            turns them off (the wearer's own calibration, all or nothing).
 //   rest_hr  CAL_REST_HR_MS (60 s) sitting still: the median of the trusted HR seconds
 //            (>= CAL_REST_HR_MIN_S of them) becomes the profile hr_rest.
 //   shade / sun  CAL_LIGHT_MS (5 s) median light mV each; with both, the sun timer's
@@ -83,6 +87,18 @@
 #ifndef TILT_DEADBAND_DEG
 #define TILT_DEADBAND_DEG 3.0f      // reported tilt moves in steps of at least this
 #endif
+#ifndef POSE_DEFAULT_REFS
+#define POSE_DEFAULT_REFS 0         // 1 = POSE_DEFAULT_VEC when no pose is calibrated (kit envs)
+#endif
+// Built-in posture references [est]: unit gravity vectors (sensor axes) of the kit band
+// arm-fab0 on the upper arm, from its calibration wizard on 2026-12-17 (hub telemetry
+// acc during the 5-s captures). sit is 22 deg and lie 84 deg from stand. Valid for the
+// kit band worn like that (LIS3DHTR y axis up the arm); another mounting: calibrate.
+static const float POSE_DEFAULT_VEC[3][3] = {
+    {-0.075f, 0.995f, 0.068f},  // stand: arms relaxed, the upper arm hangs (gravity up +y)
+    {-0.321f, 0.884f, 0.340f},  // sit: hands on the thighs, the upper arm 22 deg forward
+    {-0.992f, 0.020f, 0.127f},  // lie: on the back, the upper arm level (gravity along -x)
+};
 // ---- button wizard (armband_calib.cpp) ---------------------------------------------
 #ifndef CAL_HOLD_MS
 #define CAL_HOLD_MS 6000UL          // hold the button this long (no alarm, no fall flow) = wizard
@@ -162,7 +178,10 @@ class PoseTracker {
  public:
   PoseTracker() { clearRefs(); }
   void clearRefs();
-  void setRefs(const CalData& d);  // keeps the filter state
+  // References from d (keeps the filter state). useDefaults and no pose stored in d =
+  // POSE_DEFAULT_VEC for all three (defaults() true).
+  void setRefs(const CalData& d, bool useDefaults = false);
+  bool defaults() const { return defaults_; }
   void reset();                    // filter and pose state (refs kept)
   void push(float ax, float ay, float az, uint32_t nowMs);  // calibrated g, every IMU sample
   void update(uint32_t nowMs);     // classification + tilt (call ~1 Hz)
@@ -177,6 +196,7 @@ class PoseTracker {
   bool hasRef_[CAL_POSES];
   float ref_[CAL_POSES][3];
   int nRef_;
+  bool defaults_ = false;
   float g_[3];
   bool gInit_;
   uint32_t lastT_;

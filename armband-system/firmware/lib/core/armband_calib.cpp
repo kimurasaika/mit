@@ -120,17 +120,22 @@ void ArmbandApp::calBegin(uint32_t now) {
     for (int i = 0; i < CAL_STORED && len > 0 && len < (int)sizeof(t); ++i)
       if (cal_.stored((CalItem)i)) len += snprintf(t + len, sizeof(t) - len, " %s", calItemName((CalItem)i));
     log(t);
+  } else if (!hal_.store) {
+    log("calib: no store on this build, calibration kept in RAM until reboot");
   } else {
-    log(hal_.store ? "calib: none stored (pose null until stand / sit / lie are captured)"
-                   : "calib: no store on this build, calibration kept in RAM until reboot");
+    log(pose_.defaults() ? "calib: none stored, posture from the built-in kit band references (calibrate for this wearer)"
+                         : "calib: none stored (pose null until stand / sit / lie are captured)");
   }
+  if (pose_.defaults() && (cal_.has || !hal_.store))
+    log("calib: posture from the built-in kit band references (calibrate for this wearer)");
 }
 
 // Posture references + sun thresholds from cal_ (hr_rest is applied only at boot and
 // by a rest_hr capture, so a later hub "profile" keeps its value).
 void ArmbandApp::calApply() {
-  pose_.setRefs(cal_);
-  wt_.setStandRef(cal_.stored(CalItem::Stand) ? cal_.vec[0] : nullptr);  // carry needs it
+  pose_.setRefs(cal_, POSE_DEFAULT_REFS != 0);
+  // carry needs a stand reference: the wearer's, else the built-in one (POSE_DEFAULT_REFS)
+  wt_.setStandRef(cal_.stored(CalItem::Stand) ? cal_.vec[0] : pose_.defaults() ? POSE_DEFAULT_VEC[0] : nullptr);
   float on, off;
   if (cal_.sunThresholds(on, off))
     sun_.setThresholds(on, off);
@@ -216,6 +221,13 @@ void ArmbandApp::calCommand(CalItem it, uint32_t now) {
                  (unsigned long)(cal_.at[i] / 1000u), (double)pose_.angleDeg(i));
         log(t);
       }
+      if (pose_.defaults())
+        for (int i = 0; i < CAL_POSES; ++i) {
+          snprintf(t, sizeof(t), "calib %s built-in vec %.3f %.3f %.3f angle now %.0f deg", calItemName((CalItem)i),
+                   (double)POSE_DEFAULT_VEC[i][0], (double)POSE_DEFAULT_VEC[i][1], (double)POSE_DEFAULT_VEC[i][2],
+                   (double)pose_.angleDeg(i));
+          log(t);
+        }
       float on, off;
       const bool th = cal_.sunThresholds(on, off);
       snprintf(t, sizeof(t), "calib hr_rest %.0f (%s) shade %.0f sun %.0f mV, sun timer on %.0f off %.0f mV",
