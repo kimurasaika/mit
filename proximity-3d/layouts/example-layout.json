@@ -1,0 +1,20 @@
+{
+ "schema": 1,
+ "kind": "px3d-layout",
+ "saved": "2026-12-16T12:00:00Z",
+ "scenario": "crossing",
+ "note": "Example sandbox layout: pickup moved next to the lane, orange tractor, worker model B, a faster tractor and a worker in heat strain. Simulation only. Not safety-certified.",
+ "props": [
+  {"id": "pickup-0", "kind": "pickup", "x": -12.0, "y": 14.0, "heading": 1.571, "scenario": "crossing"},
+  {"id": "straw-0", "kind": "straw", "x": 4.0, "y": 62.0, "heading": -0.4, "scenario": "crossing"}
+ ],
+ "variants": {"tractor": "orange", "worker": "worker_b"},
+ "sandbox": {
+  "schema": 1,
+  "base": "crossing",
+  "seed": 0,
+  "safety": true,
+  "machine": {"speed_kmh": 15},
+  "worker": {"health": "danger", "facing": "away"}
+ }
+}

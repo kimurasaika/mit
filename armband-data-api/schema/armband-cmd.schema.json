@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "armband-cmd.schema.json",
+  "title": "SafeFlow command to an armband (hub -> armband), contract v1",
+  "description": "One JSON object per line on Serial RX (max 511 bytes, must start with '{', ended by LF or CR), or one MQTT payload on safedor/v1/<dev>/cmd (< 512 bytes). At most 10 nested objects/arrays (ArduinoJson nesting limit; checked by tools/validate.py, not expressible here). Reference parser: reference/firmware/lib/core/json_io.cpp:318-436 (parseCommand) and armband_app.cpp:1096-1176 (onCommand). demo, scn and fall were added on 2026-12-16 (DATA-CONTRACT.md:167-169). A raw site env message (type 'env', MQTT topic safedor/v1/site/env) is handled as cmd 'env'. Extra keys are ignored by the board. 'cool' is a robot command, never send it to an armband: without a bool 'on' the armband logs '# bad cmd cool: on must be true or false', with on:true and no 1-23 char 'target' it logs '# bad cmd cool: cool on:true needs a string \"target\" of 1-23 chars' (the hub then counts a robot refusal for that device, hub.py:67, 934-935), otherwise '# unknown cmd cool'.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["v", "type"],
+  "properties": {
+    "v": {"type": "integer", "const": 1, "description": "Must be the integer token 1. Missing, \"1\", 1.0 or 2 are refused: '# bad cmd <name>: v must be 1' (json_io.cpp:338-341)."},
+    "type": {"enum": ["cmd", "env"]}
+  },
+  "allOf": [
+    {
+      "description": "type cmd => 'cmd' names an armband command",
+      "if": {"properties": {"type": {"const": "cmd"}}, "required": ["type"]},
+      "then": {
+        "required": ["cmd"],
+        "properties": {"cmd": {"type": "string", "enum": ["vibrate", "profile", "cooling", "env", "ping", "demo", "scn", "fall"]}}
+      }
+    },
+    {
+      "description": "vibrate: pattern must be a string; unknown names log '# bad vibrate pattern' (json_io.cpp:344-350, armband_app.cpp:1107-1121)",
+      "if": {"properties": {"cmd": {"const": "vibrate"}}, "required": ["cmd"]},
+      "then": {
+        "required": ["pattern"],
+        "properties": {"pattern": {"type": "string", "enum": ["caution", "warning", "danger", "test"]}}
+      }
+    },
+    {
+      "description": "profile: numbers in range take effect; null, wrong types and out-of-range values are ignored silently (json_io.cpp:351-358, armband_app.cpp:1122-1125). The hub refuses non-number hr_rest/age and unknown work (hub.py:277-282).",
+      "if": {"properties": {"cmd": {"const": "profile"}}, "required": ["cmd"]},
+      "then": {
+        "properties": {
+          "hr_rest": {"type": ["number", "null"], "minimum": 30, "maximum": 120, "x-unit": "bpm"},
+          "age": {"type": ["number", "null"], "minimum": 10, "maximum": 100, "x-unit": "years"},
+          "work": {"type": ["string", "null"], "enum": ["auto", "light", "moderate", "heavy", null]}
+        }
+      }
+    },
+    {
+      "description": "cooling: on must be true or false (json_io.cpp:359-366)",
+      "if": {"properties": {"cmd": {"const": "cooling"}}, "required": ["cmd"]},
+      "then": {
+        "required": ["on"],
+        "properties": {"on": {"type": "boolean"}}
+      }
+    },
+    {
+      "description": "demo: on must be true or false; ttl_s, if given and not null, a whole number 60-7200 (json_io.cpp:400-417; hub.py:283-289). Without ttl_s: 900 s (DEMO_TTL_DEFAULT_S, virtual_worker.h:29-30). on:true while on renews the time and keeps the scenarios; on:false ends demo mode and clears the scenarios (armband_app.cpp:913-953); on:false while off only logs '# demo already off', no event (armband_app.cpp:932-934)",
+      "if": {"properties": {"cmd": {"const": "demo"}}, "required": ["cmd"]},
+      "then": {
+        "required": ["on"],
+        "properties": {
+          "on": {"type": "boolean"},
+          "ttl_s": {"type": ["integer", "null"], "minimum": 60, "maximum": 7200, "x-unit": "s"}
+        }
+      }
+    },
+    {
+      "description": "scn: name must be fever, dehydrated, heatstroke or clear (json_io.cpp:418-424; hub.py:290-292). Turns demo mode on (900 s, event demo 'on 900 s' first) if it is off; a scenario that is already active changes nothing but its scn event is sent again (armband_app.cpp:955-962)",
+      "if": {"properties": {"cmd": {"const": "scn"}}, "required": ["cmd"]},
+      "then": {
+        "required": ["name"],
+        "properties": {"name": {"type": "string", "enum": ["fever", "dehydrated", "heatstroke", "clear"]}}
+      }
+    },
+    {
+      "description": "fall: action must be test or cancel (json_io.cpp:425-431; hub.py:293-295). test starts the fall flow with source demo, also while removed or in the fall gate (fall_flow.h:45-46); while a flow runs it only logs '# fall test ignored: a fall check is already running'. cancel ends check / countdown (fall_cancel hub) or clears help (help_clear hub); with no flow it logs '# fall cancel: nothing to cancel' (armband_app.cpp:1163-1170). Neither log is a refusal for the hub (hub.py:65)",
+      "if": {"properties": {"cmd": {"const": "fall"}}, "required": ["cmd"]},
+      "then": {
+        "required": ["action"],
+        "properties": {"action": {"type": "string", "enum": ["test", "cancel"]}}
+      }
+    },
+    {
+      "description": "env (cmd env, or a raw type env line): site environment values (json_io.cpp:382-397)",
+      "if": {
+        "anyOf": [
+          {"properties": {"cmd": {"const": "env"}}, "required": ["cmd"]},
+          {"properties": {"type": {"const": "env"}}, "required": ["type"]}
+        ]
+      },
+      "then": {"$ref": "#/$defs/env"}
+    }
+  ],
+  "$defs": {
+    "env": {
+      "type": "object",
+      "properties": {
+        "src": {"type": "string", "description": "Source device id; parsed, not used."},
+        "ts": {"type": ["number", "null"], "minimum": 0, "x-unit": "ms", "description": "Source time, epoch ms = the time it is sent. Optional. A board with NTP time silently drops env whose ts is 120 s or more away from its own clock (armband_app.cpp:323-332); leave ts out when testing by hand."},
+        "amb": {"type": ["number", "null"], "x-unit": "degC"},
+        "rh": {"type": ["number", "null"], "x-unit": "%RH"},
+        "globe": {"type": ["number", "null"], "x-unit": "degC"},
+        "wbgt": {"type": ["number", "null"], "x-unit": "degC"},
+        "hi": {"type": ["number", "null"], "x-unit": "degC"}
+      }
+    }
+  }
+}

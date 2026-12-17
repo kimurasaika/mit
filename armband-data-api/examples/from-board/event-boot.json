@@ -1,0 +1,1 @@
+{"v":1,"type":"event","dev":"arm-02","seq":1,"ts":1797382800000,"tsync":true,"ev":"boot","detail":"fw 0.1.0 sensors ppg skin imu amb globe"}

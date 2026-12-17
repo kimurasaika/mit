@@ -1,0 +1,15 @@
+// core.h - umbrella header for lib/core (portable C++14 device logic).
+#pragma once
+#include "armband_app.h"
+#include "core_est.h"
+#include "core_types.h"
+#include "fall_flow.h"
+#include "heat.h"
+#include "json_io.h"
+#include "motion.h"
+#include "physio.h"
+#include "ppg_hr.h"
+#include "risk.h"
+#include "robot_app.h"
+#include "virtual_worker.h"
+#include "wear_state.h"

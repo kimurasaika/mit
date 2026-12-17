@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "armband-status.schema.json",
+  "title": "SafeFlow armband status, contract v1",
+  "description": "Sent at boot, every 30 s (STATUS_PERIOD_MS, config.h:30), on every ping and on every MQTT (re)connect. Retained on MQTT. Status does NOT keep a board online at the hub: only telemetry and events do (hub.py:1004-1006). Reference builder: reference/firmware/lib/core/json_io.cpp:284-315 (buildStatus), filled by armband_app.cpp:1281-1304 (sendStatus). io was added on 2026-12-16 (DATA-CONTRACT.md:140-145): a live status without it is from an older build and fails. sensors.light (also 2026-12-16) is optional. The MQTT Last Will is the short form {v,type,dev,online:false} (src/drivers/net_link.cpp:129-131, 464); it is the only status with online false. allOf = MUST rules; x-should = what the reference firmware also does (tools/validate.py: WARN).",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["v", "type", "dev", "online"],
+  "properties": {
+    "v": {"type": "integer", "const": 1},
+    "type": {"const": "status"},
+    "dev": {"type": "string", "minLength": 5, "maxLength": 23, "pattern": "^arm-[A-Za-z0-9_-]+$"},
+    "role": {"const": "armband"},
+    "seq": {"type": "integer", "minimum": 1, "maximum": 4294967295},
+    "ts": {"type": "integer", "minimum": 0, "maximum": 4102444800000, "x-unit": "ms", "description": "The hub ignores status ts (hub.py:981-989)."},
+    "tsync": {"type": "boolean"},
+    "fw": {"type": "string", "minLength": 1, "description": "Firmware version, FW_VERSION (config.h:14)."},
+    "online": {"type": "boolean", "description": "Always true from the running device; false only in the Last Will."},
+    "uptime_s": {"type": "integer", "minimum": 0, "x-unit": "s"},
+    "sensors": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["ppg", "skin", "imu", "amb", "globe"],
+      "properties": {
+        "ppg": {"type": "boolean"}, "skin": {"type": "boolean"}, "imu": {"type": "boolean"},
+        "amb": {"type": "boolean"}, "globe": {"type": "boolean"},
+        "light": {"type": "boolean", "description": "OPTIONAL, added 2026-12-16 (DATA-CONTRACT.md:91): a light sensor pin is configured (PIN_LIGHT_ADC); the reference firmware writes it for the armband only (json_io.cpp:302)."}
+      },
+      "description": "Same as telemetry sensors: which sensor begin() calls succeeded at boot (armband_app.cpp:107-112). light is optional: builds before 2026-12-16 leave it out."
+    },
+    "bat_v": {"type": ["number", "null"], "minimum": 2.5, "maximum": 4.5, "x-unit": "V", "x-decimals": 2},
+    "rssi": {"type": ["integer", "null"], "x-unit": "dBm"},
+    "ip": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9]{1,3}(\\.[0-9]{1,3}){3}$",
+      "description": "Wi-Fi IPv4 address on ESP32 when Wi-Fi is up (src/drivers/esp_output.cpp:10-35 patches it in; lib/core alone writes null, armband_app.cpp:1295), else null."
+    },
+    "sim": {"type": "boolean", "description": "true only from the PC simulator."},
+    "io": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["vib", "buzzer", "button", "oled"],
+      "properties": {
+        "vib": {"type": "boolean", "description": "A vibration motor is wired in (hal.vibrator set, armband_app.cpp:1298). false also on a build with PIN_LIGHT_ADC on the motor pin (src/armband_main.cpp:70-73, 118)."},
+        "buzzer": {"type": "boolean", "description": "A passive buzzer pin is set (PIN_BUZZER >= 0; armband_app.cpp:1299, src/armband_main.cpp:62-64, 121-123)."},
+        "button": {"type": "boolean", "description": "A user button pin is set (PIN_BUTTON >= 0; armband_app.cpp:1300, src/armband_main.cpp:65-67, 124-126)."},
+        "oled": {"type": "boolean", "description": "An SSD1306 answered on I2C 0x3C at boot (armband_app.cpp:1301, src/armband_main.cpp:98, 127)."}
+      },
+      "description": "User-interface hardware, true = fitted / found; fixed at boot (json_io.cpp:307-313; armband_app.cpp:1297-1301; DATA-CONTRACT.md:145). A vibrate event is sent when vib or buzzer is true (armband_app.cpp:801-802). Simulator: vib, buzzer, button true, oled false. The hub keeps io only in raw JSON (HUB.md:321)."
+    }
+  },
+  "allOf": [
+    {
+      "description": "online true (a live status) => every DATA-CONTRACT status field is present (DATA-CONTRACT.md:140-145), io included (armband_app.cpp:1297)",
+      "if": {"properties": {"online": {"const": true}}, "required": ["online"]},
+      "then": {
+        "required": ["v", "type", "dev", "role", "fw", "online", "uptime_s", "sensors", "bat_v", "rssi", "ip", "sim", "io"]
+      }
+    },
+    {
+      "description": "tsync true => ts is epoch ms after 2024-01-01 (esp_clock.cpp:13-16)",
+      "if": {"properties": {"tsync": {"const": true}}, "required": ["tsync"]},
+      "then": {"properties": {"ts": {"minimum": 1704067200000}}}
+    }
+  ],
+  "x-should": [
+    {
+      "description": "online true => seq, ts, tsync present like every other message (json_io.cpp:288-290; the DATA-CONTRACT example lacks them, DATA-CONTRACT.md:140-142)",
+      "if": {"properties": {"online": {"const": true}}, "required": ["online"]},
+      "then": {"required": ["seq", "ts", "tsync"]}
+    },
+    {
+      "description": "tsync false => ts is uptime millis(), a uint32 (esp_clock.cpp:19-24)",
+      "if": {"properties": {"tsync": {"const": false}}, "required": ["tsync"]},
+      "then": {"properties": {"ts": {"maximum": 4294967295}}}
+    }
+  ]
+}
