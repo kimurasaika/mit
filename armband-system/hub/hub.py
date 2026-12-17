@@ -35,13 +35,17 @@ PIO_EXE = r"C:\Users\User\.platformio\penv\Scripts\pio.exe"
 TOPIC_ROOT = "safedor/v1"
 RISK_RANK = {"ok": 0, "caution": 1, "warning": 2, "danger": 3}
 MODES = ("idle", "going", "cooling", "returning")
-KNOWN_CMDS = ("vibrate", "profile", "cooling", "cool", "env", "ping", "demo", "scn", "fall")
+KNOWN_CMDS = ("vibrate", "profile", "cooling", "cool", "env", "ping", "demo", "scn", "fall", "calib")
 # Demo mode (armband virtual worker, docs/HUB.md section 8): {"cmd":"demo","on":bool,"ttl_s":60..7200},
 # {"cmd":"scn","name":...}, {"cmd":"fall","action":...}. Heavy work is the existing "profile" work override.
 DEMO_TTL_S = (60, 7200)
 DEMO_SCENARIOS = ("fever", "dehydrated", "heatstroke", "clear")
 FALL_ACTIONS = ("test", "cancel")
 FALL_STATES = ("none", "check", "countdown", "help")
+# Band calibration (armband, tools/band_calibrate.py): {"cmd":"calib","pose":<one of these>}. Captures: stand / sit /
+# lie (gravity vector), rest_hr (60 s resting HR), shade / sun (light sensor); clear, show, wizard (the band's own
+# OLED wizard), cancel. The band answers with "calib" events.
+CALIB_ITEMS = ("stand", "sit", "lie", "rest_hr", "shade", "sun", "clear", "show", "wizard", "cancel")
 IO_KEYS = ("vib", "buzzer", "button", "oled")
 # "why" reasons that call the robot at warning: body reasons (firmware WHY_BODY: psi, core, hr, skin) and
 # WBGT over the work-level limit. Heat index alone ("hi") only means a hot site; it never calls the robot.
@@ -293,6 +297,9 @@ def check_cmd(name, cmd):
     elif name == "fall":
         if cmd.get("action") not in FALL_ACTIONS:
             return "fall needs \"action\": one of %s" % ", ".join(FALL_ACTIONS)
+    elif name == "calib":
+        if cmd.get("pose") not in CALIB_ITEMS:
+            return "calib needs \"pose\": one of %s" % ", ".join(CALIB_ITEMS)
     return None
 
 

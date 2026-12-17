@@ -37,7 +37,7 @@ Missing sensor or no trusted value = JSON `null`, never a fake number. Units are
  "skin":35.21,
  "core":37.62,"core_var":0.031,
  "psi":4.1,
- "act":0.123,"act_lvl":"moderate","task":"walking","check":[],"acc":[-0.584,0.136,0.812],
+ "act":0.123,"act_lvl":"moderate","task":"walking","check":[],"acc":[-0.584,0.136,0.812],"pose":"stand","tilt":6,
  "amb":34.1,"rh":55.2,"hi":41.0,
  "globe":49.5,"wbgt":32.1,"wbgt_src":"local","wbgt_lim":32.0,
  "light":2150,"sun":true,"sun_min":32,"sun_lim":45,
@@ -72,6 +72,8 @@ Same band in demo mode (no PPG, no skin sensor; `fever` scenario; a fall countdo
 | `task` | Experimental task label from the SafeFlow task model (teammate's tree, trained on chest data): `still`, `walking`, `fast`, or `null` (unknown, band removed, no IMU, first 4 s, or arm raised overhead, where the model is not trusted on the upper arm). Display only: never used by `risk`. Added 2026-12-16. |
 | `check` | Sensor sanity flags from the SafeFlow sensor check, as an array of names (`[]` = all fine): `hr_range`, `hr_spike`, `hr_stuck`, `skin_range`, `skin_spike`, `skin_stuck`, `air_range`, `air_spike`, `imu_stuck` (raw IMU samples identical for 60 s). Real sensor values only, never the demo virtual worker. Report only: never changes `hr`, `skin` or `risk`. Added 2026-12-16. |
 | `acc` | Accelerometer `[x, y, z]` in g, 3 decimals: the mean of the IMU samples since the last telemetry (about 2 s; sensor axes, not calibrated). A summary, not the raw sample stream. For a live check of the IMU and the band's orientation; still sent while `removed`. `null` when no IMU sample arrived in that period. Added 2026-12-16; receivers that do not know it ignore it. |
+| `pose` | Body posture from the upper-arm gravity direction, matched to the wearer's own calibrated references (`calib` command, ALGORITHMS.md section 17): `stand`, `sit`, `lie`, or `unknown` (the arm points far from every stored reference, e.g. raised overhead, or the filter has no samples yet). `null` while nothing is calibrated, while `removed`, and without a working IMU. Uses only the references that were captured (stand alone gives `stand` / `unknown`). Changes only after the new posture held 2 s. Display and hint only: never used by `risk` or the fall flow. Added 2026-12-17. |
+| `tilt` | Whole degrees between the arm's gravity direction now and the calibrated `stand` reference (0 = as when standing, ~90 = arm horizontal / lying). Moves in steps of more than 3 deg (no jitter). `null` without a `stand` calibration, while `removed`, and without a working IMU. Added 2026-12-17. |
 | `amb`, `rh` | Air temperature and humidity (SHT31 or DHT20). Own sensor, else site env, else `null`. |
 | `hi` | Heat index (NWS Rothfusz), degrees C. |
 | `globe` | Black-globe temperature (DS18B20 in the black ball). |
@@ -132,6 +134,7 @@ Privacy rule: the raw PPG and raw IMU sample streams never leave the device in n
 | `scn` | Demo scenario added (`detail` = `fever`, `dehydrated`, `heatstroke`) or all removed (`detail` = `clear`) |
 | `vibrate` | Device alerted (`detail` = pattern). Sent when the band has a vibration motor or a buzzer: risk patterns also sound on the buzzer (`BUZZER_RISK_ALERTS`). |
 | `alarm_ack` | The wearer pressed OK (short click on the band button, no fall flow running) on a `vibrate` alarm (risk alert or hub `vibrate` command) while it sounded or up to 3 s after: the pattern stopped. `detail` = pattern (`caution`, `warning`, `danger`, `test`). Risk alerts of the same or a lower level stay quiet 5 min (then a muted `warning` / `danger` repeat sounds again if the risk is still there; `caution` never repeats). Hub `vibrate` commands of the same or a lower level stay quiet 30 s after a `caution` / `warning` OK and 5 s after a `danger` OK (proximity STOP: silent at most ~9 s with its ~4 s re-send) (not played, no `vibrate` event: logged `# vibrate <pattern> muted`); a higher level sounds at once. An OK ends when the band is removed. Fall `help` is not cleared by it (only the >= 3 s hold). Added 2026-12-16. |
+| `calib` | Calibration answer (armband; `calib` command or the button wizard). `detail` = `<item> <result>`: `stand start 5 s` (capture running, N = its length), `stand ok 5.0 s`, `sit ok 5.0 s 34 deg from stand` (+ ` close to <pose> N deg` when two poses are within 12 deg), `rest_hr ok 64 bpm 52/60 s` (median trusted HR, trusted seconds / seconds), `shade ok 600 mV`, `sun ok 2000 mV on 1440 off 1160` (+ the new sun thresholds once both are stored), `<item> fail <reason>`, `clear ok`, `show stand sit lie` / `show none`, `wizard start`, `wizard done`, `wizard abort <button / hub / fall / removed>`, `wizard fail <item> <reason>` (a step failed 3 times) or `wizard fail <reason>` (did not start). Reasons: `moving` (not still: \|a\| SD over 0.05 g or the direction drifted over 10 deg), `bad g` (\|a\| outside 0.75..1.25 g), `no imu`, `busy` (a capture or the wizard runs), `fall` (fall flow running), `removed`, `cancel`, `no light`, `close to shade N mV` / `close to sun N mV` (less than 200 mV apart), `no ppg`, `no hr n/N s` (under 15 trusted seconds), `hr range N bpm` (outside 30..120). ` unsaved` at the end = not written to flash (kept until reboot). Added 2026-12-17. |
 | `robot_mode` | Robot mode changed (has `mode`, `target`) |
 
 ## Status (at boot, then every 30 s; retained on MQTT)
@@ -139,8 +142,10 @@ Privacy rule: the raw PPG and raw IMU sample streams never leave the device in n
 ```json
 {"v":1,"type":"status","dev":"arm-02","role":"armband","fw":"0.1.0","online":true,"uptime_s":3600,
  "sensors":{"ppg":true,"skin":true,"imu":true,"amb":true,"globe":false,"light":true},"bat_v":3.92,"rssi":-61,"ip":"192.168.1.23","sim":false,
- "io":{"vib":true,"buzzer":true,"button":true,"oled":true}}
+ "io":{"vib":true,"buzzer":true,"button":true,"oled":true},"calib":["stand","sit","lie"]}
 ```
+
+`calib` (armband only, added 2026-12-17): the calibration items stored on the band, in this order: `stand`, `sit`, `lie`, `rest_hr`, `shade`, `sun`. `[]` = nothing stored (telemetry `pose` is `null`). Also sent at once after every capture, `clear` and `show`. Kept in flash (ESP32 `Preferences` namespace `safeflow_cal`), so it survives a reboot and a re-flash of the same partition layout.
 
 `io` (armband only, added 2026-12-16): user-interface parts, `true` = fitted / found. `vib` = vibration motor pin set; `buzzer` = passive buzzer pin set (`PIN_BUZZER`); `button` = button pin set (`PIN_BUTTON`); `oled` = SSD1306 answered on I2C 0x3C at boot. Simulator: `buzzer` and `button` true (virtual; the simulated worker presses the button, ALGORITHMS.md 15), `oled` false.
 
@@ -167,6 +172,7 @@ All commands: `{"v":1,"type":"cmd","cmd":"<name>", ...}`. Parsing is strict: a c
 | `demo` | `on` (bool, required), `ttl_s` (optional whole number 60..7200, default 900) | armband | `on:true` starts demo mode (or renews its time; scenarios are kept): the virtual worker fills the fields the band cannot measure (see `demo` in telemetry). `on:false` turns it off and removes all scenarios. Demo mode also ends by itself after `ttl_s`. |
 | `scn` | `name`: `fever`, `dehydrated`, `heatstroke`, `clear` | armband | Add a scenario to the virtual worker (several may be active; adding one twice is a no-op); `clear` removes all. Turns demo mode on (default `ttl_s`) if it is off. Heavy work = `profile` `work:"heavy"`, not a scenario. |
 | `fall` | `action`: `test`, `cancel` | armband | `test` starts the fall flow now with source `demo` (ignored while a flow is running). `cancel` cancels a `check` / `countdown` (`fall_cancel` `hub`) or clears `help` (`help_clear` `hub`). |
+| `calib` | `pose` (required): `stand`, `sit`, `lie`, `rest_hr`, `shade`, `sun`, `clear`, `show`, `wizard`, `cancel` | armband | Calibration (docs/CALIBRATION.md, ALGORITHMS.md section 17). `stand` / `sit` / `lie`: hold the posture still, the band averages the gravity vector for 5 s and stores it as that posture's reference. `rest_hr`: sit still 60 s, the median trusted HR becomes the resting HR (like `profile` `hr_rest`; a later `profile` `hr_rest` wins). `shade` / `sun`: 5 s median of the light sensor; with both stored the sun thresholds become shade + 60 % / 40 % of the gap. `clear` erases all (back to compiled defaults, `pose` null). `show` answers `show <items>` and logs the stored values. `wizard` runs stand, sit, lie in a row on the band (OLED prompts, 6 s to get ready, 2 retries per step; same as a 6 s button hold). `cancel` stops a capture or the wizard. Answer: `calib` events; refused when a capture runs, during a fall flow, while `removed`, or without the sensor. Added 2026-12-17. |
 
 ### Demo mode (virtual worker)
 

@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "calib.h"
 #include "config.h"
 #include "core_types.h"
 
@@ -68,6 +69,10 @@ struct ArmTelemetry {
   // "check" = safeflow::CHK_* bits, names from safeflow::checkName()
   const char* task = nullptr;
   uint16_t check = 0;
+  // posture (calib.h): "pose" stand | sit | lie | unknown, nullptr -> null; "tilt" whole degrees
+  // from the stand reference, < 0 -> null
+  const char* pose = nullptr;
+  int tilt = -1;
 };
 
 struct RobotTelemetry {
@@ -104,6 +109,8 @@ struct StatusMsg {
   bool sim = false;
   bool hasIo = false;            // armband: "io" (buzzer, button, OLED, motor fitted)
   IoFlags io;
+  bool hasCalib = false;         // armband: "calib" = names of the stored calibrations
+  uint8_t calib = 0;             // bit i = CalItem i (stand, sit, lie, rest_hr, shade, sun)
 };
 
 // Each returns the JSON length (no newline), 0 if it did not fit.
@@ -113,7 +120,7 @@ size_t buildEvent(char* out, size_t n, const MsgHeader& h, const EventMsg& e);
 size_t buildStatus(char* out, size_t n, const MsgHeader& h, const StatusMsg& s);
 
 // ---- commands (hub -> device) ----------------------------------------------
-enum class CmdType : uint8_t { Invalid = 0, Unknown, Vibrate, Profile, Cooling, Env, Ping, Cool, Demo, Scn, Fall };
+enum class CmdType : uint8_t { Invalid = 0, Unknown, Vibrate, Profile, Cooling, Env, Ping, Cool, Demo, Scn, Fall, Calib };
 
 struct Command {
   CmdType type = CmdType::Invalid;
@@ -135,6 +142,8 @@ struct Command {
   DemoScn scn = DemoScn::None;
   // fall
   FallAction fall = FallAction::None;
+  // calib: "pose" stand | sit | lie | rest_hr | shade | sun | clear | show | wizard | cancel
+  CalItem cal = CalItem::None;
   bool hasTarget = false;
   char target[DEV_ID_MAX] = {0};
   // env (site environment)
@@ -150,8 +159,9 @@ struct Command {
 // command, v != 1, cooling/cool without a boolean "on", cool with on:true
 // without a string "target" of 1..DEV_ID_MAX-1 (23) chars, vibrate without a
 // string "pattern", demo without a boolean "on" or with a "ttl_s" that is not a
-// whole number 60..7200, scn without a known "name", or fall without a known
-// "action". A malformed command must never act (e.g. silently stop cooling).
+// whole number 60..7200, scn without a known "name", fall without a known
+// "action", or calib without a known "pose". A malformed command must never act
+// (e.g. silently stop cooling).
 bool parseCommand(const char* line, Command& out);
 
 // Write the WHY_* bits as a JSON-ready list into a JsonArray (internal use) or

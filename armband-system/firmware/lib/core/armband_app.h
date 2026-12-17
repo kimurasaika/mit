@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 #include "alarm_ack.h"
+#include "calib.h"
 #include "config.h"
 #include "core_est.h"
 #include "core_types.h"
@@ -98,6 +99,13 @@ class ArmbandApp {
   uint32_t seq() const { return seq_; }
   const SensorFlags& sensors() const { return sens_; }
   const SunExposure& sun() const { return sun_; }   // hot-sun minutes (light sensor)
+  // calibration (calib.h, armband_calib.cpp): cmd "calib", the button wizard, posture
+  const CalData& calData() const { return cal_; }
+  Pose pose() const;                                // telemetry "pose" (None = null)
+  float tilt() const;                               // telemetry "tilt" in degrees (NAN = null)
+  const PoseTracker& poseTracker() const { return pose_; }
+  CalItem calJob() const { return calJob_; }        // capture running (None = idle)
+  bool calWizard() const { return wizOn_; }         // guided STAND -> SIT -> LIE running
 
  private:
   void tick(uint32_t now);
@@ -232,6 +240,43 @@ class ArmbandApp {
   bool wbgtFromSite_;
   bool actKnown_;
   ActLevel actLvl_;
+
+  // ---- calibration (armband_calib.cpp) ----
+  void calBegin(uint32_t now);                         // load the store, apply hr_rest / sun thresholds
+  void calImu(const hal::ImuSample& s, uint32_t now);  // every IMU sample
+  void calButton(uint32_t now, bool pressed);          // every loop: hold = wizard / abort
+  void calLoop(uint32_t now);                          // every loop: capture end, wizard steps
+  void calTick(uint32_t now, bool hrOk, float hr, float lightMv, bool removed);  // 1 Hz
+  void calCommand(CalItem it, uint32_t now);
+  bool calStart(CalItem it, uint32_t now);
+  void calFinish(uint32_t now);
+  void calFail(uint32_t now, const char* why);   // the running capture failed / was aborted
+  void calStepDone(uint32_t now, bool ok, const char* why);  // wizard follow-up of a capture
+  void wizStart(uint32_t now);
+  void wizStop(uint32_t now, const char* detail);  // "done" or "abort <why>" / "fail <item> <why>"
+  bool calSave();
+  void calApply();
+  bool calPage(uint32_t now);  // OLED page of a capture / the wizard; true = page composed
+  void calEvent(const char* detail);
+  void calFallHint();          // log the pose at a fall candidate (report only)
+  // (in-class initializers: the constructor in armband_app.cpp stays as it was)
+  CalData cal_;
+  PoseTracker pose_;
+  PoseCapture cap_;
+  CueRunner cue_;
+  CalItem calJob_ = CalItem::None;
+  uint32_t calJobAt_ = 0, calJobMs_ = 0;
+  float calHr_[64] = {};  // trusted HR seconds of a rest_hr capture
+  uint16_t calHrN_ = 0, calHrSecs_ = 0;
+  float calMv_[16] = {};  // light seconds of a shade / sun capture
+  uint8_t calMvN_ = 0;
+  bool hrRestFromCal_ = false;  // hrRest_ came from the stored rest_hr (cleared with it)
+  bool wizOn_ = false, wizPrep_ = false;
+  uint8_t wizStep_ = 0, wizTries_ = 0;
+  uint32_t wizAt_ = 0;
+  char wizLast_[17] = {};  // OLED: result of the previous wizard step
+  bool holdOn_ = false, holdOk_ = false, holdUsed_ = false;  // button down / press started eligible / acted
+  uint32_t holdAt_ = 0;
 
   char buf_[JSON_OUT_BUF];
 };

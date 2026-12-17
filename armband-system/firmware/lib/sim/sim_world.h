@@ -53,7 +53,10 @@
 //            artifact = DC * 0.4 % per g of arm acceleration (lies in the HR band),
 //            off skin (removed or loose band): DC collapses to ~700 counts.
 //   IMU    : upper arm hanging, x axis up the arm. Gravity rotates with the arm
-//            swing; linear acceleration from swing (tangential + centripetal),
+//            swing; sitting in breaks (Work::Rest) the upper arm leans forward
+//            kSitFlexRad (35 deg, hands on the thighs), ramped with tau 1.5 s, so
+//            the band's posture calibration sees stand / sit / lie (lying after a
+//            fall: arm horizontal); linear acceleration from swing (tangential + centripetal),
 //            body bounce and hammer jolts; 1st-order 21 Hz DLPF then 25 Hz;
 //            noise 4 mg; quantised to 1/4096 g. Device lies flat when removed.
 //            --acc-offset X,Y,Z (g) and --acc-gain G add MPU6050 calibration
@@ -336,6 +339,9 @@ class SimWorld {
   // sensor values (used by the virtual devices)
   float skinSensorC();
   bool imuSample(hal::ImuSample& s);
+  // Unit gravity directions of the simulated arm (device axes) for the band's posture
+  // calibration: 0 stand, 1 sit, 2 lie (what a calib stand / sit / lie would capture).
+  static void poseVector(int pose, float out[3]);
   void ambientSensor(float& c, float& rh);
   float globeSensorC() const { return (float)globeSensor_; }
   float lightSensorMv() const;
@@ -382,6 +388,7 @@ class SimWorld {
   bool burst_;
   double phaseLeft_;     // s left in the current burst/pause
   double theta0_, theta0Target_, fSwing_, bounce_, bounceTarget_;
+  double sitFlex_;       // rad, forward lean of the upper arm while sitting (0 standing)
   double phi_, phiB_;
   double fidgetLeft_, fidgetIn_;
   double hammerPhase_;

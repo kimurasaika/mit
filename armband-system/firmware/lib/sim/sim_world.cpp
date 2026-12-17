@@ -40,6 +40,9 @@ const WorkParams kWork[4] = {
 };
 const WorkParams kHammer = {0.35, 2.0, 0.15, 20, 40, 2, 5};
 const double kPauseTheta = 0.08, kPauseBounce = 0.03;
+const double kSitFlexRad = 0.61;   // upper arm leans ~35 deg forward while sitting (hands on the thighs)
+const double kSitFlexTauS = 1.5;   // sitting down / standing up
+const double kLieG[3] = {0.15, 0.10, 0.983};  // lying on the ground after a fall: arm horizontal
 
 // Physiology constants of --body simple (see sim_world.h): lib/core/simple_body.h, shared
 // with the band's demo-mode virtual worker.
@@ -297,6 +300,7 @@ SimWorld::SimWorld(const SimOptions& o)
   }
 
   burst_ = true;
+  sitFlex_ = 0;
   phaseLeft_ = 8.0;
   theta0_ = theta0Target_ = 0;
   fSwing_ = 0.8;
@@ -470,6 +474,18 @@ bool SimWorld::imuSample(hal::ImuSample& s) {
   if (!imuValid_) return false;
   s = imuOut_;
   return true;
+}
+
+void SimWorld::poseVector(int pose, float out[3]) {
+  double v[3] = {1.0, 0.0, 0.0};  // standing: upper arm hanging, gravity along +x
+  if (pose == 1) {
+    v[0] = cos(kSitFlexRad);
+    v[1] = sin(kSitFlexRad);
+  } else if (pose == 2) {
+    for (int k = 0; k < 3; ++k) v[k] = kLieG[k];
+  }
+  const double n = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+  for (int k = 0; k < 3; ++k) out[k] = (float)(v[k] / n);
 }
 
 // Grove light sensor (relative mV, saturates near 2.2 V like the real LM358 output on
@@ -683,6 +699,9 @@ void SimWorld::updateMotionPlan(double dt, const Activity& a) {
   }
   const double k = dt / 0.5 > 1 ? 1 : dt / 0.5;
   theta0_ += (theta0Target_ - theta0_) * k;
+  // sitting in a break: the upper arm leans forward (hands on the thighs)
+  const double sitTarget = (!working && !lyingAfterFall_ && a.worn) ? kSitFlexRad : 0.0;
+  sitFlex_ += (sitTarget - sitFlex_) * (dt / kSitFlexTauS > 1 ? 1 : dt / kSitFlexTauS);
   bounce_ += (bounceTarget_ - bounce_) * k;
   if (a.worn != wornPrev_) {
     handleLeft_ = 2.0;  // taking off / putting on: the band is handled
@@ -709,7 +728,7 @@ void SimWorld::subStep10ms(const Activity& a) {
   if (phi_ > kTwoPi) phi_ -= kTwoPi;
   if (phiB_ > kTwoPi) phiB_ -= kTwoPi;
   const double om = kTwoPi * fSwing_;
-  const double th = theta0_ * sin(phi_);
+  const double th = sitFlex_ + theta0_ * sin(phi_);
   const double thd = theta0_ * om * cos(phi_);
   const double thdd = -theta0_ * om * om * sin(phi_);
   const double ux = cos(th), uy = sin(th);
@@ -758,7 +777,7 @@ void SimWorld::subStep10ms(const Activity& a) {
       fz = 1.4;
       gz = -200.0;
     } else {  // lying on the ground, arm horizontal
-      const double lx = 0.15, ly = 0.10, lz = 0.983;
+      const double lx = kLieG[0], ly = kLieG[1], lz = kLieG[2];
       const double osc = ft < 1.2 ? 0.6 * exp(-(ft - 0.5) / 0.15) * sin(kTwoPi * 6.0 * ft) : 0.0;
       fx = lx + osc;
       fy = ly + 0.5 * osc;

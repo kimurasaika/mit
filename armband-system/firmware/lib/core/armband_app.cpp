@@ -130,6 +130,7 @@ void ArmbandApp::begin() {
   fall_.reset();
   ack_.reset();
   sun_.reset();
+  calBegin(now);  // stored calibration: posture references, hr_rest, sun thresholds
   if (hal_.vibrator) hal_.vibrator->set(false);
   buzHz_ = 0;
   if (hal_.buzzer) hal_.buzzer->setTone(0);
@@ -183,6 +184,7 @@ void ArmbandApp::loop() {
     if (hal_.imu->read(s)) {
       lastDyn_ = motion_.push(s, now);
       fallSample(now, s);  // every 25 Hz sample: Korn's fall tree + the threshold rule
+      calImu(s, now);      // posture filter + a running stand / sit / lie capture
       sf_.pushImu(s.ax, s.ay, s.az, motion_.gRef());  // SafeFlow task window + frozen-IMU check
       lastImuOkMs_ = now;
       accSum_[0] += s.ax;
@@ -243,10 +245,15 @@ void ArmbandApp::loop() {
   }
 
   // Fall flow: button every loop (debounce, long press), check / countdown timers.
-  if (hal_.button) fall_.button(now, hal_.button->pressed());
+  if (hal_.button) {
+    const bool down = hal_.button->pressed();
+    fall_.button(now, down);
+    calButton(now, down);  // hold 6 s with no alarm / fall flow = calibration wizard
+  }
   if (fall_.takeClick()) onClick(now);  // short click in fall state none: alarm OK
   fall_.tick(now, demoOn_);
   fallEvents();
+  calLoop(now);  // calibration capture end, wizard steps
   if (demoOn_ && (int32_t)(now - demoUntilMs_) >= 0) demoStop(now, "off timeout");
 
   // Once per second: state, core temperature, risk, alerts.
@@ -303,6 +310,7 @@ void ArmbandApp::watchFastSensors(uint32_t now) {
       imuStale_ = true;
       motion_.reset();
       sf_.resetTask();
+      pose_.reset();  // pose / tilt null until samples return
       lastDyn_ = 0;
       lastImuRetryMs_ = now;
       log("imu stale: no samples, act null; retrying begin()");
@@ -528,12 +536,13 @@ void ArmbandApp::tick(uint32_t now) {
 #endif
 
   // Sun exposure (light sensor): hot-sun minutes since the last shade break -> reason "sun".
+  float mv = NAN;
   if (sens_.light) {
-    float mv = NAN;
     if (!nowRemoved && !hal_.light->read(mv)) mv = NAN;
     sun_.update(mv, nowRemoved, hi_, actKnown_, actLvl_, now);
     sunEvents();
   }
+  calTick(now, hrOk, hr, mv, nowRemoved);  // pose class + tilt, rest_hr / shade / sun captures
 
   RiskInputs in;
   in.psi = psi_;
@@ -852,7 +861,10 @@ void ArmbandApp::fallEvents() {
   }
   FallSrc src;
   FallBy by;
-  if (fall_.takeCandidate(src)) sendSimpleEvent("fall", fallSrcName(src));
+  if (fall_.takeCandidate(src)) {
+    sendSimpleEvent("fall", fallSrcName(src));
+    calFallHint();  // "# fall pose lie tilt 84" (report only: the flow does not use it)
+  }
   // A flow that ends drops the threshold rule's half-done impact too (the flow
   // already resets the tree): the rule can fire up to ~8 s after the impact, so
   // without this the same fall would start a second flow right after "I'm OK".
@@ -875,7 +887,8 @@ void ArmbandApp::fallEvents() {
 // tones), else the risk pattern at BUZZER_FREQ_HZ (BUZZER_RISK_ALERTS).
 void ArmbandApp::driveOutputs(uint32_t now) {
   const bool vibe = vibe_.update(now);
-  const bool motor = vibe || fall_.vibeOn(now);
+  const bool cue = cue_.on(now);  // calibration start / ok / fail pulses
+  const bool motor = vibe || fall_.vibeOn(now) || cue;
   if (motor != motorOn_) {
     motorOn_ = motor;
     if (hal_.vibrator) hal_.vibrator->set(motor);
@@ -883,6 +896,8 @@ void ArmbandApp::driveOutputs(uint32_t now) {
   uint16_t hz = 0;
   if (fall_.buzzerOn(now))
     hz = fall_.buzzerHz();
+  else if (cue)
+    hz = cue_.hz();
   else if (vibe && BUZZER_RISK_ALERTS)
     hz = (uint16_t)BUZZER_FREQ_HZ;
   if (hz != buzHz_) {
@@ -1044,6 +1059,10 @@ void ArmbandApp::composePage(uint32_t now) {
     rowf(page_[7], "%s", head);
     return;
   }
+  if (calPage(now)) {  // calibration capture / wizard (armband_calib.cpp)
+    rowf(page_[7], "%s", head);
+    return;
+  }
   if (flashOn_ && (int32_t)(now - flashAt_) < (int32_t)DISPLAY_FLASH_MS) {  // banner after a button action
     pageBig_[0] = true;
     rowf(page_[0], "%s", flash_);
@@ -1068,6 +1087,9 @@ void ArmbandApp::composePage(uint32_t now) {
   else
     rowf(page_[2], "Heat idx  --.-C");
   rowf(page_[3], "Act %-8s", actKnown_ && !removed ? actLevelName(actLvl_) : "--");
+  const char* pn = poseName(pose());  // calibrated posture at the row end: "Act light    SIT"
+  if (pn) rowf(page_[3], "Act %-8.8s %3.3s", actKnown_ && !removed ? actLevelName(actLvl_) : "--",
+               pn[0] == 'u' ? "?" : (pn[0] == 's' ? (pn[1] == 't' ? "STD" : "SIT") : "LIE"));
   if (sens_.light && !removed) {
     if (sun_.level() >= 2)
       rowf(page_[4], "SHADE %d MIN NOW", SUN_RESET_SHADE_MIN);
@@ -1150,7 +1172,10 @@ void ArmbandApp::onCommand(const char* line) {
       playPattern(c.pattern, now, AlarmSrc::Hub);
       return;
     case CmdType::Profile:
-      if (c.hasHrRest && c.hrRest >= 30 && c.hrRest <= 120) hrRest_ = c.hrRest;
+      if (c.hasHrRest && c.hrRest >= 30 && c.hrRest <= 120) {
+        hrRest_ = c.hrRest;
+        hrRestFromCal_ = false;  // the hub's value wins over a stored rest_hr until the next reboot
+      }
       if (c.hasAge && c.age >= 10 && c.age <= 100) age_ = c.age;
       if (c.hasWork) work_ = c.work;
       kal_.setProfile(hrRest_, age_);
@@ -1189,6 +1214,9 @@ void ArmbandApp::onCommand(const char* line) {
       return;
     case CmdType::Scn:
       addScenario(now, c.scn);
+      return;
+    case CmdType::Calib:
+      calCommand(c.cal, now);
       return;
     case CmdType::Fall:
       if (c.fall == FallAction::Test) {
@@ -1304,6 +1332,9 @@ void ArmbandApp::sendTelemetry(uint32_t now) {
   if (!removed && sens_.imu && !imuStale_) t.task = sf_.taskName();
   t.check = sf_.check((sens_.ppg && !removed && ppg_.ok()) ? ppg_.hr() : NAN, removed ? NAN : skinNow(now),
                       sens_.amb ? envAmb_ : NAN);
+  t.pose = poseName(pose());  // calibrated posture (calib.h), null when not calibrated / removed / no IMU
+  const float tl = tilt();
+  t.tilt = isNum(tl) ? (int)lroundf(tl) : -1;
   const MsgHeader h = header();
   publish("telemetry", buildArmTelemetry(buf_, sizeof(buf_), h, t));
 }
@@ -1329,6 +1360,8 @@ void ArmbandApp::sendStatus(uint32_t now) {
   s.io.buzzer = hal_.buzzer != nullptr;
   s.io.button = hal_.button != nullptr;
   s.io.oled = hal_.display != nullptr;  // the main only passes a panel that answered on 0x3C
+  s.hasCalib = true;  // names of the stored calibrations (calib.h)
+  s.calib = cal_.has;
   const MsgHeader h = header();
   publish("status", buildStatus(buf_, sizeof(buf_), h, s));
 }

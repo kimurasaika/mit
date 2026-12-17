@@ -2493,6 +2493,8 @@ static void test_largest_messages_fit_json_buffer() {
   t.nScn = 3;
   t.fallSt = "countdown";
   t.fallLeftS = 30;
+  t.pose = "unknown";  // posture calibration (calib.h): longest pose name, widest tilt
+  t.tilt = 180;
   const size_t tl = buildArmTelemetry(buf, sizeof(buf), h, t);
   char msg[96];
   snprintf(msg, sizeof(msg), "largest telemetry %u of %u bytes", (unsigned)tl, (unsigned)JSON_OUT_BUF);
@@ -2512,6 +2514,8 @@ static void test_largest_messages_fit_json_buffer() {
   s.sensors = t.sensors;
   s.hasIo = true;
   s.io.vib = s.io.buzzer = s.io.button = s.io.oled = true;
+  s.hasCalib = true;
+  s.calib = 0x3F;  // every calibration stored
   const size_t sl = buildStatus(buf, sizeof(buf), h, s);
   snprintf(msg, sizeof(msg), "largest status %u bytes", (unsigned)sl);
   TEST_MESSAGE(msg);

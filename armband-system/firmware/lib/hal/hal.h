@@ -159,6 +159,19 @@ class IDisplay {
   virtual void printBig(uint8_t row, const char* text) { print(row, text); }
 };
 
+// ---- persistent storage (calibration) --------------------------------------------
+// Small named blobs that survive a reboot. ESP32: NVS (Preferences namespace
+// "safeflow_cal", drivers/nvs_store.*); PC simulator: RAM or a file; tests: RAM.
+// Writes are rare (a calibration step), never in the 25 Hz path.
+class IStore {
+ public:
+  virtual ~IStore() {}
+  // Copies the blob into buf; returns its size, 0 = nothing stored (or it does not fit in max).
+  virtual size_t load(const char* key, void* buf, size_t max) = 0;
+  virtual bool save(const char* key, const void* buf, size_t len) = 0;  // false = not written
+  virtual bool erase(const char* key) = 0;                              // true also when absent
+};
+
 // Everything one armband has. Any sensor pointer may be nullptr (not fitted).
 struct ArmbandHal {
   IClock* clock;
@@ -176,6 +189,7 @@ struct ArmbandHal {
   IButton* button = nullptr;
   IDisplay* display = nullptr;
   ILightSensor* light = nullptr;  // Grove light sensor (sun exposure), nullptr = not fitted
+  IStore* store = nullptr;        // calibration storage, nullptr = calibration kept in RAM only
 };
 
 // Everything the cooling robot has.

@@ -26,6 +26,7 @@ core + last trusted HR ──> psiMoran ──> psi
 SHT31 + DS18B20 ball -> 150 mm globe (+ site env) ──> heat index, WBGT, wbgt_lim(act_lvl), 2-h WBGT
 1-h WBGT + 1-h metabolic rate ──> NIOSH REL workload rule
 Grove light 1 Hz + heat index + act_lvl ──> SunExposure ──> light, sun, sun_min (section 16)
+IMU 25 Hz + the wearer's stand / sit / lie references ──> PoseTracker ──> pose, tilt (section 17)
 psi, core, HR, WBGT, HI, skin, workload, sun ──> RiskEngine (30 s up / 120 s down) ──> risk, why
 risk ──> AlertPolicy ──> VibeRunner (coin motor)
 PPG off-skin + IMU still + skin cue ──> WearTracker ──> state, removed/worn events
@@ -1774,3 +1775,98 @@ draws from the world's random sequence.
 `test_armband_app_sun_exposure_break` (whole path: reason, events, telemetry, OLED),
 `test_armband_app_no_light_sensor_nulls`; pin map `test/test_pins`
 `test_kit_light_and_motor_together`.
+
+## 17. Posture calibration (`calib.cpp`, `armband_calib.cpp`) [est] (2026-12-17)
+
+**Why.** At a demo the presenter puts the band on and says "stand", "sit", "lie"; from
+then on the band reports the wearer's posture. A worker found lying after an impact is
+the strongest hint that a fall was real. One accelerometer on the upper arm cannot see
+the trunk, so the band does not guess a posture from fixed angles: it learns THIS
+wearer's arm orientation in each posture and reports which one the arm is in now.
+
+**Geometry.** Standing with relaxed arms the upper arm hangs (gravity along the arm).
+Sitting with the hands on the thighs or a desk the upper arm leans forward, typically
+25-45 deg from the stand direction. Lying, the upper arm is roughly horizontal (60-90 deg
+from stand, also rotated). These are separate directions on the unit sphere, so
+"nearest calibrated direction" works when the wearer keeps the arm the way it was
+calibrated. It cannot tell standing from sitting with the arms in the same place (arms
+hanging beside a stool); the band then says `stand`, honestly.
+
+**Capture** (`PoseCapture`, `cmd calib stand|sit|lie` or the button wizard):
+
+1. `CAL_POSE_MS` 5 s of the 25 Hz IMU samples, after `ACC_OFFSET_*` / `ACC_GAIN_*`
+   (the same correction as `motion.h`).
+2. Refused as `moving` when the SD of |a| over the 5 s > `CAL_STILL_SD_G` 0.05 g
+   (a still person: 0.005-0.02 g; walking 0.15-0.3 g) or when a 1-s mean points more
+   than `CAL_STILL_DEG` 10 deg away from the 5-s mean (a slow turn keeps |a| = 1 g).
+   `bad g` when the mean |a| is outside 0.75..1.25 g (wrong range, broken axis);
+   `no imu` with fewer than 80 % of the expected samples.
+3. Else the unit mean vector is that posture's reference, stored with the epoch time.
+   A second posture closer than `CAL_POSE_SEP_WARN_DEG` 12 deg to another is kept but
+   the event says `close to <pose> N deg` (posture may mix them up).
+
+**Tracking** (`PoseTracker`, every IMU sample + once a second):
+
+- Gravity = 1st-order low-pass of the samples, tau `POSE_LPF_TAU_MS` 1 s (walking
+  swings average out; the arm's own direction stays).
+- Once a second: angle to every stored reference; the nearest within
+  `POSE_MATCH_MAX_DEG` 35 deg is the candidate, else `unknown` (arm overhead, reaching).
+- Hysteresis: leaving the current posture needs another one `POSE_HYST_DEG` 5 deg
+  closer than it, or the current one 5 deg beyond the 35 deg limit. A new candidate must
+  hold `POSE_HOLD_MS` 2 s. So an arm halfway between stand and sit never flickers, and a
+  1-s reach does not change the posture.
+- `tilt` = angle between the low-passed gravity and the stand reference, whole degrees,
+  changed only when it moves more than `TILT_DEADBAND_DEG` 3 deg.
+- `pose` / `tilt` are `null` while nothing is calibrated, while `removed`, and when the
+  IMU is missing or stopped (no sample for `IMU_STALE_MS` 1 s; the filter restarts when it comes back).
+
+**Quick calibrations** (same command, other `pose` values):
+
+| item | capture | result |
+|---|---|---|
+| `rest_hr` | 60 s sitting still, trusted HR seconds only | median becomes `hr_rest` (as the hub's `profile`); needs >= 15 trusted s and 30..120 bpm. A later hub `profile` `hr_rest` wins; `clear` resets only a calibrated value. |
+| `shade` | 5 s median light mV | stored |
+| `sun` | 5 s median light mV (sun, or a lamp / phone torch on the sensor indoors) | with shade: the sun timer's thresholds become on = shade + 60 % of the gap, off = shade + 40 % (section 16); refused when < `CAL_SUN_MIN_GAP_MV` 200 mV from shade |
+
+`sun_min` still counts only hot minutes (heat index >= 33 C, section 16): an indoor
+lamp makes `sun` true, it does not make the minutes count in an air-conditioned room.
+
+**Storage.** One blob (magic `SFC1`, version 1, CRC32, 112 bytes) under key `cal` in
+`hal::IStore`: ESP32 `Preferences` namespace `safeflow_cal` (`drv::NvsStore`), simulator
+RAM or `--cal-file`. A damaged or other-layout blob is ignored and logged, never half
+used. No store, or a failed write: the event ends in ` unsaved` and the values are used
+until reboot.
+
+**Start without a PC: button hold 6 s.** The button already has short press (alarm OK /
+fall cancel), double click (SOS: FallFlow raises help on the 2nd release within 600 ms)
+and hold 3 s (clear help). Any multi-click would raise SOS on the way, so the only free
+gesture is a longer hold. The wizard starts after a `CAL_HOLD_MS` 6 s hold that began
+with no fall flow running, no alarm that a click would OK, the band worn and an IMU.
+From 3 s the OLED shows `CAL? 3` ("keep holding"); releasing earlier does nothing (a
+hold in state None is a no-op for FallFlow). A hold that begins in `help` clears help at
+3 s as before and never starts the wizard. During a capture or the wizard a 3 s hold
+stops it (`wizard abort button`).
+
+**Wizard** (`calib wizard` or the hold): stand, sit, lie in a row. Each step: the OLED
+shows `STAND? 6` + an instruction for `CAL_WIZ_PREP_MS` 6 s (time to take the posture),
+then the 5 s capture (`STAND 5`, "hold still 5 s"); a failed step is retried
+`CAL_WIZ_RETRIES` 2 times. Motor + buzzer: 1 pulse at a capture start, 2 short at a
+wizard prompt and at ok, 3 short when the wizard is done, 1 long low tone at a failure. A fall flow, `removed` or `cancel` aborts it; the fall page always
+wins over the calibration page.
+
+**Fall hint, not a detector.** At every `fall` event the band logs
+`fall pose <pose> tilt <deg> (hint only)`. FallFlow, risk and the alerts are unchanged.
+
+**Simulator.** The simulated arm leans 35 deg forward while resting (`sitFlex_`, ramped
+with tau 1.5 s), hangs while working, and lies at (0.15, 0.10, 0.983) after a fall.
+`sim_main` pre-calibrates the band with `SimWorld::poseVector` (`--no-calib` to start
+empty, `--cal-file PATH` to keep the store across runs). `full_shift` 4 h: stand while
+working, sit while resting, lie after the fall, `null` while removed; 8 changes, no
+flicker.
+
+**Tests** (`test/test_calib`, 19): command parsing, capture ok / moving (shake and slow
+turn) / bad g / no data, classify with noise + unknown, hysteresis + hold + tilt
+deadband, blob round trip + damage, app events / telemetry / status / OLED, fail
+moving / busy / no imu, persistence across a reboot + clear, unsaved, `pose` null when
+removed, shade / sun thresholds, rest_hr, the button wizard, hold blocked during an
+alarm / in help, fall aborts, fall pose hint, the simulated worker's posture.

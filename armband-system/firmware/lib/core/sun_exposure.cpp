@@ -22,6 +22,16 @@ void SunExposure::reset() {
   breakMin_ = resetMin_ = 0;
 }
 
+void SunExposure::setThresholds(float onMv, float offMv) {
+  if (isNum(onMv) && isNum(offMv) && onMv > offMv) {
+    onMv_ = onMv;
+    offMv_ = offMv;
+  } else {
+    onMv_ = SUN_MV_ON;
+    offMv_ = SUN_MV_OFF;
+  }
+}
+
 void SunExposure::limits(bool actKnown, ActLevel act, float hi, int& caution, int& warn) {
   static const int kCaution[4] = {SUN_CAUTION_MIN_LIGHT, SUN_CAUTION_MIN_MODERATE, SUN_CAUTION_MIN_HEAVY,
                                   SUN_CAUTION_MIN_EXTREME};
@@ -67,7 +77,7 @@ void SunExposure::update(float mv, bool removed, float hi, bool actKnown, ActLev
     for (int i = 0; i < ringN_; ++i) tmp[i] = ring_[i];
     mv_ = median(tmp, ringN_);
     haveMv_ = true;
-    bright_ = mv_ >= (bright_ ? SUN_MV_OFF : SUN_MV_ON);
+    bright_ = mv_ >= (bright_ ? offMv_ : onMv_);
     ++readS_;
     if (bright_) ++brightS_;
     if (isNum(hi)) {

@@ -29,8 +29,13 @@ namespace core {
 
 class SunExposure {
  public:
-  SunExposure() { reset(); }
-  void reset();
+  SunExposure() : onMv_(SUN_MV_ON), offMv_(SUN_MV_OFF) { reset(); }
+  void reset();  // counters only; the thresholds stay
+  // Bright thresholds (mV): SUN_MV_ON / SUN_MV_OFF, or the band's shade / sun calibration
+  // (calib.h). on <= off is refused (defaults kept).
+  void setThresholds(float onMv, float offMv);
+  float onMv() const { return onMv_; }
+  float offMv() const { return offMv_; }
   // Once per second. mv = light reading (NAN = none this second); hi = heat index now
   // (NAN = unknown); act = work level for the limits (actKnown false -> moderate row).
   void update(float mv, bool removed, float hi, bool actKnown, ActLevel act, uint32_t nowMs);
@@ -56,6 +61,7 @@ class SunExposure {
   void endMinute();
   void setLevel(bool actKnown, ActLevel act, float hi);
 
+  float onMv_, offMv_;
   float ring_[SUN_MEDIAN_S];
   int ringN_, ringHead_;
   float mv_;

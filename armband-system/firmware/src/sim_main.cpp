@@ -10,6 +10,7 @@
 //               [--wind 0.5] [--fan-speed 2.5] [--mist] [--robot-shade] [--clo 0.6]
 //               [--cooling-window HH:MM-HH:MM] [--met-scale 1.0] [--met-shift 0]
 //               [--site-env robot] [--env-period-s 10] [--hr-offset 0] [--profile-hr-rest N]
+//               [--no-calib] [--cal-file PATH]
 //   program.exe --role robot --dev robot-01 --scenario full_shift --speed 60
 //
 // stdout: JSON lines per docs/DATA-CONTRACT.md + "# ..." logs, flushed per line.
@@ -52,6 +53,12 @@
 //                        (fitness, drugs) that the band must learn; robustness check of its HR model
 //   --profile-hr-rest N  hr_rest sent to the band in "profile" (35-110 bpm), instead of the body's
 //                        own: a wrong or default (70) profile; robustness check
+//   --no-calib           armband: start without a posture calibration (pose null until
+//                        calib stand / sit / lie commands arrive on stdin). Default: the
+//                        simulated worker was calibrated at the start of the shift (the
+//                        simulated arm's stand / sit / lie directions), so pose / tilt show
+//   --cal-file PATH      armband: keep the calibration in PATH (survives a restart); without
+//                        it the calibration lives in RAM
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -117,6 +124,36 @@ bool envCmdFromRobot(const char* telemetry, char* out, size_t n) {
                            (double)ts, num[0], num[1], num[2], num[3], num[4]);
   return len > 0 && (size_t)len < n;
 }
+
+// The simulated band's calibration store (hal::IStore): one file for key "cal"
+// (--cal-file), else RAM (core::RamStore).
+class FileStore : public hal::IStore {
+ public:
+  explicit FileStore(const char* path) : path_(path) {}
+  size_t load(const char* key, void* buf, size_t max) override {
+    if (strcmp(key, "cal") != 0) return 0;
+    FILE* f = fopen(path_, "rb");
+    if (!f) return 0;
+    const size_t n = fread(buf, 1, max, f);
+    const bool more = fgetc(f) != EOF;
+    fclose(f);
+    return more ? 0 : n;
+  }
+  bool save(const char* key, const void* buf, size_t len) override {
+    if (strcmp(key, "cal") != 0) return false;
+    FILE* f = fopen(path_, "wb");
+    if (!f) return false;
+    const bool ok = fwrite(buf, 1, len, f) == len;
+    return fclose(f) == 0 && ok;
+  }
+  bool erase(const char* key) override {
+    if (strcmp(key, "cal") == 0) remove(path_);
+    return true;
+  }
+
+ private:
+  const char* path_;
+};
 
 // ---------------------------------------------------------------- stdin ------
 class StdinLines {
@@ -235,7 +272,8 @@ void usage() {
           "               [--body jos3|simple] [--sex m|f] [--height 1.70] [--weight 65] [--fat 18]\n"
           "               [--wind 0.5] [--fan-speed 2.5] [--mist] [--robot-shade] [--clo 0.6]\n"
           "               [--cooling-window HH:MM-HH:MM] [--met-scale 1.0] [--met-shift 0]\n"
-          "               [--site-env robot] [--env-period-s 10] [--hr-offset 0] [--profile-hr-rest N]\n");
+          "               [--site-env robot] [--env-period-s 10] [--hr-offset 0] [--profile-hr-rest N]\n"
+          "               [--no-calib] [--cal-file PATH]\n");
 }
 
 // Strict number parse: the whole string must be a finite number.
@@ -281,6 +319,8 @@ int main(int argc, char** argv) {
   double envPeriodS = 10.0;  // --env-period-s (hub default)
   int coolFromMin = -1, coolToMin = -1;  // --cooling-window, local minutes
   bool coolPrev = false;
+  bool noCalib = false;             // --no-calib
+  const char* calFile = nullptr;    // --cal-file
   // range-checked body options: name, target, min, max
   struct NumOpt {
     const char* name;
@@ -315,6 +355,10 @@ int main(int argc, char** argv) {
       opt.robotShade = true;
       continue;
     }
+    if (strcmp(a, "--no-calib") == 0) {
+      noCalib = true;
+      continue;
+    }
     if (strcmp(a, "--help") == 0 || strcmp(a, "-h") == 0) {
       usage();
       return 0;
@@ -327,6 +371,7 @@ int main(int argc, char** argv) {
     if (strcmp(a, "--role") == 0) role = v;
     else if (strcmp(a, "--dev") == 0) dev = v;
     else if (strcmp(a, "--scenario") == 0) scenario = v;
+    else if (strcmp(a, "--cal-file") == 0) calFile = v;
     else if (strcmp(a, "--speed") == 0) speed = atof(v);
     else if (strcmp(a, "--start") == 0) start = v;
     else if (strcmp(a, "--duration-min") == 0) durationMin = atof(v);
@@ -540,7 +585,30 @@ int main(int argc, char** argv) {
     robot = &r;
     robot->begin();
   } else {
-    static core::ArmbandApp a(world.armbandHal(), cfg);
+    // Calibration store: --cal-file or RAM; pre-calibrated with the simulated arm's
+    // stand / sit / lie directions unless --no-calib (or the file already holds one).
+    static core::RamStore ramStore;
+    static FileStore fileStore(calFile ? calFile : "");
+    hal::IStore* store = calFile ? (hal::IStore*)&fileStore : (hal::IStore*)&ramStore;
+    {
+      uint8_t blob[core::CAL_BLOB_BYTES + 8];
+      core::CalData have;
+      const size_t n = store->load("cal", blob, sizeof(blob));
+      const bool stored = n > 0 && core::calDecode(blob, n, have) && have.has;
+      if (!noCalib && !stored) {
+        core::CalData d;
+        for (int i = 0; i < core::CAL_POSES; ++i) {
+          sim::SimWorld::poseVector(i, d.vec[i]);
+          d.mark((core::CalItem)i, world.epochMs());
+        }
+        const size_t len = core::calEncode(d, blob, sizeof(blob));
+        if (len) store->save("cal", blob, len);
+        printf("# calib: simulated worker pre-calibrated (stand sit lie); --no-calib starts without\n");
+      }
+    }
+    hal::ArmbandHal ah = world.armbandHal();
+    ah.store = store;
+    static core::ArmbandApp a(ah, cfg);
     arm = &a;
     world.watchFall(&a.fallFlow());  // the simulated worker answers false fall alarms with the button
     arm->begin();

@@ -15,6 +15,7 @@ hub/
   tools/sim_to_mqtt.py  simulator processes acting as Wi-Fi boards on an MQTT broker
   tools/local_broker.py local MQTT broker (amqtt) for tests
   tools/export_csv.py   SQLite -> CSV
+  tools/band_calibrate.py  guided band calibration (stand / sit / lie, rest_hr, shade / sun) via the hub or USB
   requirements.txt    only for --mqtt / --serial / the MQTT tools
   run-sim.ps1         build the simulator if needed + start the hub in sim mode + open the dashboard
 ```
@@ -309,7 +310,8 @@ alerts are in `/api/state` `alerts`, active advisories in `advisories`.
 **Commands the hub sends** all follow the firmware's strict parser (`lib/core/json_io.cpp`): `"v":1` and
 `"type":"cmd"` always, `cooling` / `cool` with a bool `on`, `cool` with `on:true` always with a string `target` of
 1-23 bytes (UTF-8; the firmware's device ids are `char[DEV_ID_MAX]` with `DEV_ID_MAX` 24), `vibrate` with a string
-`pattern`, and the demo commands of section 8 (`demo`, `scn`, `fall`) as that section says. A device that refuses a command logs `# bad cmd ...`; the hub counts those lines as
+`pattern`, the demo commands of section 8 (`demo`, `scn`, `fall`) as that section says, and `calib` with a
+`pose` of `stand`/`sit`/`lie`/`rest_hr`/`shade`/`sun`/`clear`/`show`/`wizard`/`cancel` (section 7). A device that refuses a command logs `# bad cmd ...`; the hub counts those lines as
 `counts.cmd_rejected` in `/api/state` and logs them (and a robot refusing `cool` for its job ends it, rule 8).
 
 ## 6. Storage (SQLite, `hub/data/safedor.db`, gitignored)
@@ -343,7 +345,7 @@ python tools\export_csv.py --events --all-runs --out events.csv
 | `GET /api/stream` | Server-Sent Events: every ingested message (+ `_t`, `_rx`), hub decisions, and `{"type":"cmd",...}` for each command sent. Keep-alive comment every 15 s. |
 | `POST /api/cmd` | Body `{"dev":"arm-02","cmd":"vibrate","pattern":"test"}` (any command from DATA-CONTRACT.md; `v` and `type` are added). 200 sent, 400 bad request (also a bad `Content-Length`, a body that is not strict JSON such as `NaN`, one nested too deep, or a command the firmware would refuse: `cooling`/`cool` without a bool `on`, `cool` `on:true` without a string `target`, `cool` with a `target` longer than 23 bytes (UTF-8; no device id is longer), `vibrate` without a `pattern` of `caution`/`warning`/`danger`/`test`, `profile` with a non-number `hr_rest`/`age` or an unknown `work`, `demo` without a bool `on` or with a `ttl_s` that
 is not a whole number 60-7200, `scn` without a `name` of `fever`/`dehydrated`/`heatstroke`/`clear`, `fall` without an
-`action` of `test`/`cancel`), 404 unknown device, 502 the command to `dev` itself was not delivered. 200 / 502 depend on that command only: side commands the hub sends with it (the armband's `cooling off` on a robot Stop or re-target) that cannot be delivered, e.g. a manual job whose armband is dead, are listed in `warnings` (a 200 can carry them). |
+`action` of `test`/`cancel`, `calib` without a `pose` of `stand`/`sit`/`lie`/`rest_hr`/`shade`/`sun`/`clear`/`show`/`wizard`/`cancel`), 404 unknown device, 502 the command to `dev` itself was not delivered. 200 / 502 depend on that command only: side commands the hub sends with it (the armband's `cooling off` on a robot Stop or re-target) that cannot be delivered, e.g. a manual job whose armband is dead, are listed in `warnings` (a 200 can carry them). |
 | `GET /api/export.csv?dev=arm-02[&all=1]` | CSV download |
 
 Examples:
@@ -359,6 +361,15 @@ curl.exe -s -X POST -H "Content-Type: application/json" -d "{\"dev\":\"arm-02\",
 ```
 
 The device receives e.g. `{"v":1,"type":"cmd","cmd":"cool","target":"arm-03","on":true}`.
+
+**Band calibration (`calib`).** `{"dev":"arm-01","cmd":"calib","pose":"stand"}` makes the armband capture one item
+(`stand`/`sit`/`lie` 5 s gravity vector, `rest_hr` 60 s resting HR, `shade`/`sun` 5 s light level) or run `clear`,
+`show`, `wizard` (its own OLED wizard), `cancel`; it answers with `calib` events (`stand start 5 s`, `stand ok 5.0 s`,
+`sit fail moving`, ...), telemetry gets `pose` / `tilt`, status gets the stored `calib` list. The hub only forwards
+and stores them (events table; `pose` / `tilt` / `calib` stay in `raw`). Guided wizard for a demo:
+`python tools\band_calibrate.py` (hub mode: POST `/api/cmd`, events + telemetry from `/api/stream`; `--dev arm-01`
+when several armbands, `--serial COM8` without the hub, `--steps stand,sit,lie,shade,sun,rest_hr`, `--show`,
+`--clear`, `--check-only`, `--band-wizard`; see `--help`).
 
 ## 8. Dashboard
 

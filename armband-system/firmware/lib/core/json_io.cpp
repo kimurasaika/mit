@@ -181,6 +181,11 @@ size_t buildArmTelemetry(char* out, size_t n, const MsgHeader& h, const ArmTelem
   } else {
     o["acc"] = nullptr;
   }
+  putStr(o, "pose", t.pose);
+  if (t.tilt >= 0)
+    o["tilt"] = t.tilt;
+  else
+    o["tilt"] = nullptr;
   putNum(o, "amb", t.amb, 2);
   putNum(o, "rh", t.rh, 1);
   putNum(o, "hi", t.hi, 1);
@@ -311,6 +316,11 @@ size_t buildStatus(char* out, size_t n, const MsgHeader& h, const StatusMsg& st)
     io["button"] = st.io.button;
     io["oled"] = st.io.oled;
   }
+  if (st.hasCalib) {
+    JsonArray cal = o["calib"].to<JsonArray>();
+    for (int i = 0; i < CAL_STORED; ++i)
+      if (st.calib & (1u << i)) cal.add(calItemName((CalItem)i));
+  }
   return finish(doc, out, n);
 }
 
@@ -429,6 +439,13 @@ bool parseCommand(const char* line, Command& c) {
       return false;
     }
     c.type = CmdType::Fall;
+  } else if (strcmp(name, "calib") == 0) {
+    const char* it = o["pose"].is<const char*>() ? o["pose"].as<const char*>() : (const char*)nullptr;
+    if (!parseCalItem(it, c.cal)) {
+      c.err = "calib needs \"pose\": stand sit lie rest_hr shade sun clear show wizard cancel";
+      return false;
+    }
+    c.type = CmdType::Calib;
   } else {
     c.type = CmdType::Unknown;
   }

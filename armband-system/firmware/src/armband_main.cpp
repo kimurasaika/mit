@@ -28,6 +28,7 @@
 #include "drivers/mpu6050_imu.h"
 #include "drivers/net_config.h"
 #include "drivers/net_link.h"
+#include "drivers/nvs_store.h"
 #include "drivers/therm_adc.h"
 #include "drivers/oled_ssd1306.h"
 #include "drivers/serial_lines.h"
@@ -61,6 +62,7 @@ drv::Ds18b20Globe g_globe(PIN_ONEWIRE);          // optional on the band; -DPIN_
 drv::GpioVibrator g_vib(PIN_VIBRATOR, VIB_ACTIVE_HIGH);
 drv::EspPower g_power(PIN_BAT_ADC, BAT_ADC_ENABLED, BAT_DIVIDER_RATIO, &g_net);
 drv::SerialLines g_serialRx;
+drv::NvsStore g_calStore("safeflow_cal");  // posture / rest_hr / light calibration (calib.h)
 // XIAO expansion board UI (config.h): buzzer / button only with PIN_BUZZER /
 // PIN_BUTTON >= 0, OLED when 0x3C answers. Started here, used by ArmbandApp.
 #if PIN_BUZZER >= 0
@@ -136,6 +138,7 @@ void setup() {
 #if PIN_LIGHT_ADC >= 0
   hal.light = &g_light;  // begin() in app.begin()
 #endif
+  hal.store = &g_calStore;  // calibration survives a reboot (NVS "safeflow_cal")
   core::AppConfig cfg;
   cfg.devId = g_devId;
   cfg.isSim = false;
