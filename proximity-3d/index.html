@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SafeDor Proximity Shield - 3D simulation</title>
+<!-- Dev entry: python tools/serve.py, then http://127.0.0.1:8765/index.html
+     Offline build: node tools/build.mjs -> dist/proxsim-3d.html (inlines everything below).
+     Keep the px:assets markers: build.mjs refreshes the block with every assets/models/*.js and
+     data/*.js. Stylesheets linked with <link rel="stylesheet" href="..."> get inlined too. -->
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+  <div id="app"></div>
+  <div id="hud"></div>
+  <div id="px-footer"><span>Simulation only. Not safety-certified.</span><span class="src">Every motion, range and decision comes from the proxsim Python simulator</span></div>
+  <!-- px:assets -->
+  <script src="assets/models/anchor_pole.js"></script>
+  <script src="assets/models/backhoe_loader.js"></script>
+  <script src="assets/models/fence_post.js"></script>
+  <script src="assets/models/hay_bale.js"></script>
+  <script src="assets/models/pickup.js"></script>
+  <script src="assets/models/robot.js"></script>
+  <script src="assets/models/shed.js"></script>
+  <script src="assets/models/tractor.js"></script>
+  <script src="assets/models/tractor_loader.js"></script>
+  <script src="assets/models/tractor_orange.js"></script>
+  <script src="assets/models/tree_a.js"></script>
+  <script src="assets/models/tree_b.js"></script>
+  <script src="assets/models/water_tank.js"></script>
+  <script src="assets/models/worker_a.js"></script>
+  <script src="assets/models/worker_b.js"></script>
+  <script src="assets/models/wrecking_crane.js"></script>
+  <script src="data/body_block_nlos_los.js"></script>
+  <script src="data/body_block_nlos_nlos.js"></script>
+  <script src="data/construction_site.js"></script>
+  <script src="data/cooling_robot_approach.js"></script>
+  <script src="data/crossing.js"></script>
+  <script src="data/crossing_heat.js"></script>
+  <script src="data/crossing_nosafety.js"></script>
+  <script src="data/fall_in_path.js"></script>
+  <script src="data/index.js"></script>
+  <script src="data/jos3_curve.js"></script>
+  <script src="data/jos3_min1.js"></script>
+  <script src="data/jos3_min139.js"></script>
+  <script src="data/jos3_min166.js"></script>
+  <script src="data/panic_run.js"></script>
+  <script src="data/params.js"></script>
+  <script src="data/pendulum_load.js"></script>
+  <script src="data/radio_dropout.js"></script>
+  <script src="data/three_tractors_map_anchored.js"></script>
+  <script src="data/three_tractors_map_relative.js"></script>
+  <script src="data/three_tractors_working.js"></script>
+  <!-- /px:assets -->
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

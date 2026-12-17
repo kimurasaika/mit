@@ -1,0 +1,314 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "armband-telemetry.schema.json",
+  "title": "SafeFlow armband telemetry, contract v1",
+  "description": "One message every 2000 ms (TELEMETRY_PERIOD_MS, reference/firmware/include/config.h:27; the hub marks a board offline after 10 s without telemetry or event, hub.py OFFLINE_MS). Reference builder: reference/firmware/lib/core/json_io.cpp:158-240 (buildArmTelemetry), filled by armband_app.cpp:1211-1279 (sendTelemetry). Every key in required is always sent, in any order (acc is optional for older builds; firmware 0.1.0 as snapshotted always sends it, json_io.cpp:178-183); a missing or untrusted value is null, never a fake number. task, check, demo, fall_st and fall_left_s were added on 2026-12-16 (DATA-CONTRACT.md:72-73, 92-94): a capture without them is from an older build and fails. light, sun, sun_min, sun_lim and sensors.light were added on 2026-12-16 too (DATA-CONTRACT.md:81-84, 91) but are OPTIONAL here (not in required): the contract does not say that every build sends them, older builds leave them out (board arm-fab0 as seen on 2026-12-16 sends light, sun and sun_min but no sun_lim), and the hub stores a missing key as null (hub.py:135-136). The reference firmware always sends all four (json_io.cpp:191-206). core, core_var, psi and wbgt are ESTIMATES, not measurements; while demo is not null some values come from a virtual worker (demo.sim) and are not health data at all. Not a medical device, not safety-certified. x-unit and x-decimals are informative keywords (x-decimals = most decimals the reference firmware prints, a recommendation; whole numbers print without '.0'). allOf = MUST rules (DATA-CONTRACT v1 or the hub needs them). x-should = SHOULD rules: the reference firmware follows them; generic validators ignore them, tools/validate.py prints WARN.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "v", "type", "dev", "role", "seq", "ts", "tsync",
+    "hr", "hr_q", "hr_ok", "skin", "core", "core_var", "psi", "act", "act_lvl", "task", "check",
+    "amb", "rh", "hi", "globe", "wbgt", "wbgt_src", "wbgt_lim",
+    "risk", "why", "state", "cooling", "bat_v", "rssi", "sensors",
+    "demo", "fall_st", "fall_left_s"
+  ],
+  "properties": {
+    "v": {"type": "integer", "const": 1, "description": "Contract version (config.h:20 CONTRACT_VERSION). Integer token 1, not 1.0."},
+    "type": {"const": "telemetry"},
+    "dev": {
+      "type": "string", "minLength": 5, "maxLength": 23, "pattern": "^arm-[A-Za-z0-9_-]+$",
+      "description": "Unique device id 'arm-<suffix>', at most 23 chars (DEV_ID_MAX 24 incl. NUL, config.h:782), letters, digits, '-' and '_' only. The same string is the MQTT client id, the MQTT topic level and the Wi-Fi host name (net_link.cpp:388, 464). Reference firmware: the full id comes from the build flag -DDEVICE_ID=\\\"arm-NN\\\"; an id without the 'arm-' prefix is ignored and the id becomes 'arm-' + the last 2 Wi-Fi MAC bytes in lowercase hex (src/drivers/device_id.cpp:15-29)."
+    },
+    "role": {"const": "armband", "description": "Without it the hub stores the data but runs no policy for the board and shows no card (hub.py:979-980, 1018)."},
+    "seq": {"type": "integer", "minimum": 1, "maximum": 4294967295, "description": "+1 per message of any type, starts at 1 each boot (armband_app.cpp:1178-1185). The hub counts gaps as lost messages (hub.py:990-997)."},
+    "ts": {"type": "integer", "minimum": 0, "maximum": 4102444800000, "x-unit": "ms", "description": "Epoch ms when tsync is true, else uptime ms (armband_app.cpp:1178-1185 header(); src/drivers/esp_clock.cpp:13-24). The hub ignores ts above 2100-01-01 (hub.py:117)."},
+    "tsync": {"type": "boolean", "description": "true = ts is wall-clock epoch ms (NTP). false = ts is uptime ms; the hub then stamps its own receive time (hub.py:981-982). The hub treats a missing tsync as synced."},
+
+    "hr": {"type": ["number", "null"], "minimum": 30, "maximum": 200, "x-unit": "bpm", "x-decimals": 1, "description": "Heart rate from the MAX30102 IR channel (median beat interval 0.3-2.0 s, ppg_hr.cpp). null: no PPG, band removed, PPG stale > 2 s, off-skin, or < 3 beat intervals in 12 s (ppg_hr.cpp:193-204). DEMO: on a band without PPG while demo is on, hr is the virtual worker's (hr_q 1, hr_ok true) and demo.sim lists 'hr' (armband_app.cpp:1218-1222): not a measurement."},
+    "hr_q": {"type": "number", "minimum": 0, "maximum": 1, "x-decimals": 2, "description": "HR quality 0..1. Never null: 0 when hr is null (ppg_hr.cpp:290-313)."},
+    "hr_ok": {"type": "boolean", "description": "true only when hr_q >= HR_Q_MIN 0.6 (config.h:160) and motion is not heavy (ppg_hr.cpp:313); true for the demo virtual HR (armband_app.cpp:1221)."},
+    "skin": {"type": ["number", "null"], "minimum": -20, "maximum": 60, "x-unit": "degC", "x-decimals": 2, "description": "Skin temperature, MAX30205 @0x48. null: no sensor, removed, or no valid read for 10 s (SENSOR_STALE_MS, config.h:51; armband_app.cpp:311-314). DEMO: on a band without skin sensor while demo is on, the virtual worker's skin, listed in demo.sim (armband_app.cpp:318-321)."},
+    "core": {"type": ["number", "null"], "minimum": 34, "maximum": 43, "x-unit": "degC", "x-decimals": 2, "description": "ESTIMATED core temperature (heat-balance Kalman filter from trusted HR, work level and WBGT; core_est.cpp, clamped 34-43 at :365). Not a measurement. null from boot until the first trusted-HR minute (or 10 work-level minutes, CEST_BOOT_NO_HR_MIN config.h:324), while removed, and after 10 min with neither trusted HR nor a work level. DEMO: while demo is on (and not removed) core is the virtual worker's, always listed in demo.sim (armband_app.cpp:602-606)."},
+    "core_var": {"type": ["number", "null"], "minimum": 0, "x-unit": "degC^2", "x-decimals": 4, "description": "Variance of the core ESTIMATE. null whenever core is null. DEMO: a fixed DEMO_CORE_VAR (armband_app.cpp:612-615)."},
+    "psi": {"type": ["number", "null"], "minimum": 0, "maximum": 10, "x-decimals": 1, "description": "Physiological Strain Index 0..10 (Moran 1998) from the core ESTIMATE and HR (physio.cpp:25-31). null when core is null, when removed, or with no trusted HR in the last 60 s (HR_TRUST_HOLD_MS config.h:163; armband_app.cpp:477-487). DEMO: built from virtual values when demo.sim lists them."},
+    "act": {"type": ["number", "null"], "minimum": 0, "x-unit": "g", "x-decimals": 3, "description": "Activity: mean ENMO over 10 s from the IMU (MPU6050, or the kit's LIS3DH). A summary, never raw IMU. null: no IMU, IMU stale > 1 s, < 3 s of data, or removed (armband_app.cpp:1227)."},
+    "act_lvl": {"type": ["string", "null"], "enum": ["rest", "light", "moderate", "heavy", null], "description": "Work level from a 60 s mean of act, or the hub profile.work override (armband_app.cpp:423-433). null when unknown or removed (armband_app.cpp:1228)."},
+    "task": {"type": ["string", "null"], "enum": ["still", "walking", "fast", null], "description": "EXPERIMENTAL task label from the team's SafeFlow task model (decision tree trained on chest data, 4 s IMU window every 2 s; safeflow_monitor.h:9-19, task_core.h:16-26). Derived from the IMU on the board; only the label leaves the board. null: removed, no IMU, IMU stale, the first 4 s, or the tree says 'bending' (on the upper arm = arm raised) (armband_app.cpp:1274; safeflow_monitor.cpp:34-38). Display only: never used by risk (DATA-CONTRACT.md:72)."},
+    "check": {
+      "type": "array", "maxItems": 9, "uniqueItems": true,
+      "items": {"enum": ["hr_range", "hr_spike", "hr_stuck", "skin_range", "skin_spike", "skin_stuck", "air_range", "air_spike", "imu_stuck"]},
+      "description": "Sensor sanity flags (team's SafeFlow sensor check), [] = all fine. Never null. Names in bit order hr_range, hr_spike, hr_stuck, skin_range, skin_spike, skin_stuck, air_range, air_spike, imu_stuck (json_io.cpp:175-177; sensor_check.h:23-33). Inputs are real sensor values only: trusted HR, the skin sensor, the band's own air sensor, raw IMU samples; never the demo virtual worker (armband_app.cpp:1275-1276; safeflow_monitor.cpp:40-45). Names only, no values. Report only: never changes hr, skin or risk (DATA-CONTRACT.md:73)."
+    },
+    "acc": {"type": ["array", "null"], "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "x-unit": "g", "x-decimals": 3, "description": "OPTIONAL (not in required: builds of firmware 0.1.0 before 2026-12-16 do not send it; the current reference firmware always sends the key, json_io.cpp:178-183). Raw accelerometer [x, y, z] in g, mean of the IMU samples (25 Hz) since the previous telemetry, sensor axes, not calibrated (armband_app.cpp:1230-1236). For a live check of the IMU and of how the band sits; sent while removed too. null when no IMU sample arrived in that period (or no IMU). The hub keeps it only as a list of 3 numbers, anything else becomes null (hub.py:391-392), and only in raw JSON (HUB.md:319)."},
+    "amb": {"type": ["number", "null"], "minimum": -40, "maximum": 125, "x-unit": "degC", "x-decimals": 2, "description": "Air temperature from the band's air sensor (SHT31 @0x44/0x45, or the kit's DHT20 @0x38 whose driver accepts -40..85 C, sensor_decode.cpp:23-24), else site env when the band has no air sensor (armband_app.cpp:334-355)."},
+    "rh": {"type": ["number", "null"], "minimum": 0, "maximum": 100, "x-unit": "%RH", "x-decimals": 1, "description": "Relative humidity, same source as amb."},
+    "hi": {"type": ["number", "null"], "x-unit": "degC", "x-decimals": 1, "description": "Heat index (NWS Rothfusz, heat.cpp) from amb and rh; site hi only when the band has no air sensor."},
+    "globe": {"type": ["number", "null"], "minimum": -40, "maximum": 125, "x-unit": "degC", "x-decimals": 2, "description": "Raw black-ball temperature, DS18B20 on OneWire (40 mm ball), else site env when the band has no DS18B20. The driver never reports exactly 85.0 (DS18B20 power-on value)."},
+    "wbgt": {"type": ["number", "null"], "x-unit": "degC", "x-decimals": 1, "description": "ESTIMATED outdoor WBGT = 0.7 Tnwb + 0.2 Tg150 + 0.1 Ta (no wind sensor; armband_app.cpp:356-370). null when it cannot be computed and no site wbgt is usable."},
+    "wbgt_src": {"enum": ["local", "site", "none"], "description": "local = every WBGT input from own sensors; site = at least one input from site env; none = no wbgt (armband_app.cpp:371-379). The hub sends the robot for a WBGT-only warning only when wbgt_src is local (hub.py:48-56, 197-216)."},
+    "wbgt_lim": {"type": "number", "enum": [30, 32, 34], "x-unit": "degC", "x-decimals": 1, "description": "Thai WBGT limit for the work level: 34 rest/light, 32 moderate (also when the level is unknown), 30 heavy (heat.cpp:98-106; armband_app.cpp:488). Never null."},
+    "light": {"type": ["number", "null"], "minimum": 0, "x-unit": "mV (relative)", "x-decimals": 0, "description": "OPTIONAL, added 2026-12-16 (DATA-CONTRACT.md:81). Grove Light Sensor v1.2: median of the last 9 one-second readings (SUN_MEDIAN_S, config.h:638-640; sun_exposure.cpp:62-70), each the mean of 4 ADC reads (src/drivers/light_adc.cpp:15-20). RELATIVE mV at the ADC pin, brighter = higher: NOT lux, not calibrated, saturates near 2,200 mV in direct sun on 3V3 (ALGORITHMS.md section 16, bench test of 16 Dec 2026). A whole number (lroundf, json_io.cpp:191-194). null: no light sensor (sensors.light false), before the first reading, or while removed (armband_app.cpp:1244-1250). The median ring is not cleared while removed, so the first values after re-wear can still include readings from before (sun_exposure.cpp:62-68; from the code, not checked on hardware)."},
+    "sun": {"type": ["boolean", "null"], "description": "OPTIONAL, added 2026-12-16 (DATA-CONTRACT.md:82). true = the median light is bright: >= SUN_MV_ON 1900 mV, and once bright it stays bright down to SUN_MV_OFF 1700 mV (sun_exposure.cpp:70; config.h:632-637; both are [tune on site] build flags). false = shade. null whenever light is null (json_io.cpp:195-198; armband_app.cpp:1247-1250). The hub stores it as 0 / 1 (hub.py:135, 359)."},
+    "sun_min": {"type": ["integer", "null"], "minimum": 0, "x-unit": "min", "description": "OPTIONAL, added 2026-12-16 (DATA-CONTRACT.md:83). Minutes in hot sun since the last break: +1 for a minute with >= 50 % bright read seconds and a mean heat index >= 33 C (or no heat index at all); 15 shade minutes in a row (<= 20 % bright) set it to 0 with event sun_reset; a minute with < 30 read seconds is skipped (sun_exposure.cpp:81-107; config.h:641-658). null only without a light sensor; kept (not null) while removed (armband_app.cpp:1244-1246). Drives the reason sun (armband_app.cpp:556; risk.cpp:143)."},
+    "sun_lim": {"type": ["integer", "null"], "minimum": 1, "x-unit": "min", "description": "OPTIONAL, added 2026-12-16 (DATA-CONTRACT.md:84). The sun_min at which the reason sun reaches warning (go to the shade) for the current work level and heat index: 60 rest / light, 45 moderate or unknown, 30 heavy; a heat index >= 42 C moves the row one step stricter (heavy then 20) (sun_exposure.cpp:25-34, 109-112; config.h:653-683; [est] limits, build flags can change them). sun_lim - sun_min = minutes left. null only without a light sensor (armband_app.cpp:1244-1246). Older builds do not send it (arm-fab0 on 2026-12-16)."},
+    "risk": {"enum": ["ok", "caution", "warning", "danger"], "description": "Rule table in reference/docs/ALGORITHMS.md section 8 (risk.cpp): a level rises after its condition holds 30 s and falls after 120 s (config.h:560-563). The hub sends the robot on danger, or on warning with a body reason or a local WBGT reason (hub.py:197-216). DEMO: computed from the virtual values like real ones (DATA-CONTRACT.md:178)."},
+    "why": {
+      "type": "array", "maxItems": 7, "uniqueItems": true,
+      "items": {"enum": ["psi", "core", "hr", "wbgt", "hi", "skin", "sun"]},
+      "description": "Reasons for the risk level, in the order psi, core, hr, wbgt, hi, skin, sun (core_types.cpp:58-59; core_types.h:24-32). sun (added 2026-12-16, DATA-CONTRACT.md:86) = too long in hot sun without a shade break, from the light sensor only (armband_app.cpp:556): an environment reason, caution then warning, never danger (risk.cpp:143); the hub never sends the robot for it (hub.py:55). [] when risk is ok. Normally the reasons at the current level; during the 120 s hold before the level falls it may list latched or caution-level reasons instead (risk.cpp:52-57). Body reasons = psi, core, hr, skin (hub.py:48)."
+    },
+    "state": {"enum": ["worn", "working", "resting", "removed"], "description": "removed needs PPG off-skin for 10 s, the IMU still for 10 s and a skin cue (wear_state.cpp:35-60; ALGORITHMS.md section 9). A band without PPG, IMU or skin sensor never reports removed (wear_state.cpp:17, 58)."},
+    "cooling": {"type": "boolean", "description": "Last value set by the hub 'cooling' command; false at boot; no timeout (armband_app.cpp:1135-1139)."},
+    "bat_v": {"type": ["number", "null"], "minimum": 2.5, "maximum": 4.5, "x-unit": "V", "x-decimals": 2, "description": "Battery voltage via ADC divider; null when BAT_ADC_ENABLED is 0 (default) or the reading is outside 2.5-4.5 V."},
+    "rssi": {"type": ["integer", "null"], "x-unit": "dBm", "description": "Wi-Fi RSSI; null when Wi-Fi is off or down (always null in the simulator). Range not verified on hardware."},
+    "sensors": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["ppg", "skin", "imu", "amb", "globe"],
+      "properties": {
+        "ppg": {"type": "boolean"}, "skin": {"type": "boolean"}, "imu": {"type": "boolean"},
+        "amb": {"type": "boolean"}, "globe": {"type": "boolean"},
+        "light": {"type": "boolean", "description": "OPTIONAL, added 2026-12-16 (DATA-CONTRACT.md:91): a light sensor pin is configured (PIN_LIGHT_ADC); an analog input cannot tell whether a sensor is plugged in (armband_app.cpp:112; src/drivers/light_adc.cpp:7-13). The reference firmware always sends it (json_io.cpp:221)."}
+      },
+      "description": "Which sensor begin() calls succeeded at boot (armband_app.cpp:107-112). Not updated after boot. Demo mode never changes them: simulated fields are listed in demo.sim (armband_app.cpp:1263; DATA-CONTRACT.md:91). imu = MPU6050 or LIS3DH, amb = SHT31 or DHT20 (sensor_pick.h)."
+    },
+    "demo": {
+      "type": ["object", "null"],
+      "additionalProperties": true,
+      "required": ["left_s", "sim", "scn"],
+      "properties": {
+        "left_s": {"type": "integer", "minimum": 0, "maximum": 7200, "x-unit": "s", "description": "Whole seconds until demo mode turns itself off, rounded up (armband_app.cpp:886-890; json_io.cpp:224). At most DEMO_TTL_MAX_S 7200 (virtual_worker.h:35-36)."},
+        "sim": {
+          "type": "array",
+          "enum": [[], ["hr"], ["skin"], ["core"], ["hr", "skin"], ["hr", "core"], ["skin", "core"], ["hr", "skin", "core"]],
+          "description": "Fields whose value comes from the virtual worker: an ordered subset of hr, skin, core, no repeats (json_io.cpp:225-228). Firmware: core always, hr only without a PPG, skin only without a skin sensor (armband_app.cpp:878-884; DATA-CONTRACT.md:92)."
+        },
+        "scn": {
+          "type": "array", "maxItems": 3, "uniqueItems": true,
+          "items": {"enum": ["fever", "dehydrated", "heatstroke"]},
+          "description": "Active demo scenarios in the order they were added; 'clear' empties the list and never appears in it (armband_app.cpp:955-962; json_io.cpp:229-230; DEMO_SCN_MAX 3, core_types.h:16)."
+        }
+      },
+      "description": "null when demo mode is off. Demo mode is a stage/test feature: the band's virtual worker fills the fields listed in sim. Those values are NOT measurements and NOT health data; they still go through the normal risk engine, so risk, why, psi and vibrate events can come from them (DATA-CONTRACT.md:92, 171-180). Commands: cmd demo / scn (armband-cmd.schema.json)."
+    },
+    "fall_st": {"enum": ["none", "check", "countdown", "help"], "description": "Fall flow state, never null (json_io.cpp:234; fall_flow.cpp:14-22): none; check = a fall candidate, waiting to see whether the worker moves; countdown = buzzer + motor pulses, a button press cancels; help = the countdown ran out, help alert raised (DATA-CONTRACT.md:93). The hub raises its alert fall_help on help (hub.py:1103-1123)."},
+    "fall_left_s": {"type": ["integer", "null"], "minimum": 0, "x-unit": "s", "description": "Whole seconds left in check or countdown, rounded up; null in none and help (fall_flow.cpp:231-236; json_io.cpp:235-238). Default timers: demo on 5 s check + 10 s countdown, demo off 15 s + 30 s (fall_flow.h:78-89; fall_flow.cpp:88-92; armband_app.cpp:243)."},
+    "_truth": {"type": "object", "description": "Simulator only (--truth): simulated true values. A real board never sends it."}
+  },
+  "allOf": [
+    {
+      "description": "light null => sun null (DATA-CONTRACT.md:82; json_io.cpp:191-198; armband_app.cpp:1247-1250)",
+      "if": {"properties": {"light": {"type": "null"}}, "required": ["light"]},
+      "then": {"properties": {"sun": {"type": "null"}}}
+    },
+    {
+      "description": "state removed => light and sun null (DATA-CONTRACT.md:81-82; armband_app.cpp:1247)",
+      "if": {"properties": {"state": {"const": "removed"}}, "required": ["state"]},
+      "then": {"properties": {"light": {"type": "null"}, "sun": {"type": "null"}}}
+    },
+    {
+      "description": "tsync true => ts is epoch ms after 2024-01-01 (esp_clock.cpp:13-16, config.h:1084-1085); the hub uses this ts as the time",
+      "if": {"properties": {"tsync": {"const": true}}, "required": ["tsync"]},
+      "then": {"properties": {"ts": {"minimum": 1704067200000}}}
+    },
+    {
+      "description": "hr_ok true => hr is a number (DATA-CONTRACT: hr_ok = hr is trusted)",
+      "if": {"properties": {"hr_ok": {"const": true}}, "required": ["hr_ok"]},
+      "then": {"properties": {"hr": {"type": "number"}}}
+    },
+    {
+      "description": "core null => core_var and psi null (DATA-CONTRACT v1)",
+      "if": {"properties": {"core": {"type": "null"}}, "required": ["core"]},
+      "then": {"properties": {"core_var": {"type": "null"}, "psi": {"type": "null"}}}
+    },
+    {
+      "description": "state removed => core, core_var, psi null (DATA-CONTRACT v1)",
+      "if": {"properties": {"state": {"const": "removed"}}, "required": ["state"]},
+      "then": {"properties": {"core": {"type": "null"}, "core_var": {"type": "null"}, "psi": {"type": "null"}}}
+    },
+    {
+      "description": "risk ok => why is [] (DATA-CONTRACT v1; risk.cpp:52-53)",
+      "if": {"properties": {"risk": {"const": "ok"}}, "required": ["risk"]},
+      "then": {"properties": {"why": {"maxItems": 0}}}
+    },
+    {
+      "description": "wbgt null <=> wbgt_src none (armband_app.cpp:371-379)",
+      "if": {"properties": {"wbgt": {"type": "null"}}, "required": ["wbgt"]},
+      "then": {"properties": {"wbgt_src": {"const": "none"}}},
+      "else": {"properties": {"wbgt_src": {"enum": ["local", "site"]}}}
+    },
+    {
+      "description": "fall_st check or countdown => fall_left_s is an integer >= 0 (fall_flow.cpp:231-236; DATA-CONTRACT.md:94)",
+      "if": {"properties": {"fall_st": {"enum": ["check", "countdown"]}}, "required": ["fall_st"]},
+      "then": {"properties": {"fall_left_s": {"type": "integer"}}}
+    },
+    {
+      "description": "fall_st none or help => fall_left_s null (fall_flow.cpp:232; DATA-CONTRACT.md:94)",
+      "if": {"properties": {"fall_st": {"enum": ["none", "help"]}}, "required": ["fall_st"]},
+      "then": {"properties": {"fall_left_s": {"type": "null"}}}
+    },
+    {
+      "description": "demo on => demo.sim lists core: in demo mode core is always the virtual worker's (armband_app.cpp:604, 880; DATA-CONTRACT.md:92); without it the hub would show a virtual core as an estimate from real data",
+      "if": {"properties": {"demo": {"type": "object"}}, "required": ["demo"]},
+      "then": {"properties": {"demo": {"properties": {"sim": {"contains": {"const": "core"}}}}}}
+    },
+    {
+      "description": "demo.sim lists hr => sensors.ppg false: a real sensor is never replaced (armband_app.cpp:881; DATA-CONTRACT.md:92, 178)",
+      "if": {"properties": {"demo": {"type": "object", "required": ["sim"], "properties": {"sim": {"type": "array", "contains": {"const": "hr"}}}}}, "required": ["demo"]},
+      "then": {"properties": {"sensors": {"properties": {"ppg": {"const": false}}}}}
+    },
+    {
+      "description": "demo.sim lists skin => sensors.skin false: a real sensor is never replaced (armband_app.cpp:882; DATA-CONTRACT.md:92, 178)",
+      "if": {"properties": {"demo": {"type": "object", "required": ["sim"], "properties": {"sim": {"type": "array", "contains": {"const": "skin"}}}}}, "required": ["demo"]},
+      "then": {"properties": {"sensors": {"properties": {"skin": {"const": false}}}}}
+    }
+  ],
+  "x-should": [
+    {
+      "description": "sensors.light false => light, sun, sun_min, sun_lim null (armband_app.cpp:1244-1251; DATA-CONTRACT.md:81-84)",
+      "if": {"properties": {"sensors": {"properties": {"light": {"const": false}}, "required": ["light"]}}, "required": ["sensors"]},
+      "then": {"properties": {"light": {"type": "null"}, "sun": {"type": "null"}, "sun_min": {"type": "null"}, "sun_lim": {"type": "null"}}}
+    },
+    {
+      "description": "sensors.light true => sun_min and sun_lim are numbers, also while removed (armband_app.cpp:1244-1246)",
+      "if": {"properties": {"sensors": {"properties": {"light": {"const": true}}, "required": ["light"]}}, "required": ["sensors"]},
+      "then": {"properties": {"sun_min": {"type": "integer"}, "sun_lim": {"type": "integer"}}}
+    },
+    {
+      "description": "light a number => sun true or false (armband_app.cpp:1247-1250; json_io.cpp:191-198)",
+      "if": {"properties": {"light": {"type": "number"}}, "required": ["light"]},
+      "then": {"required": ["sun"], "properties": {"sun": {"type": "boolean"}}}
+    },
+    {
+      "description": "sun_min null (no light sensor) => light and sun null (armband_app.cpp:1244-1251)",
+      "if": {"properties": {"sun_min": {"type": "null"}}, "required": ["sun_min"]},
+      "then": {"properties": {"light": {"type": "null"}, "sun": {"type": "null"}}}
+    },
+    {
+      "description": "sun true => light >= SUN_MV_OFF 1700 (hysteresis, sun_exposure.cpp:70; config.h:635-637; a build flag can change it)",
+      "if": {"properties": {"sun": {"const": true}}, "required": ["sun"]},
+      "then": {"properties": {"light": {"minimum": 1700}}}
+    },
+    {
+      "description": "sun false => light <= SUN_MV_ON 1900 (sun_exposure.cpp:70; config.h:632-634; a build flag can change it)",
+      "if": {"properties": {"sun": {"const": false}}, "required": ["sun"]},
+      "then": {"properties": {"light": {"maximum": 1900}}}
+    },
+    {
+      "description": "sun_lim is one of the warning limits 20, 30, 45, 60 (sun_exposure.cpp:25-34; config.h:664-683; build flags can change them)",
+      "if": {"properties": {"sun_lim": {"type": "integer"}}, "required": ["sun_lim"]},
+      "then": {"properties": {"sun_lim": {"enum": [20, 30, 45, 60]}}}
+    },
+    {
+      "description": "why lists sun => the band has a light sensor: sensors.light true (armband_app.cpp:556)",
+      "if": {"properties": {"why": {"type": "array", "contains": {"const": "sun"}}}, "required": ["why"]},
+      "then": {"required": ["sensors"], "properties": {"sensors": {"required": ["light"], "properties": {"light": {"const": true}}}}}
+    },
+    {
+      "description": "tsync false => ts is uptime millis(), a uint32 (esp_clock.cpp:19-24)",
+      "if": {"properties": {"tsync": {"const": false}}, "required": ["tsync"]},
+      "then": {"properties": {"ts": {"maximum": 4294967295}}}
+    },
+    {
+      "description": "hr null => hr_q 0 and hr_ok false (ppg_hr.cpp:199-202, 290-294)",
+      "if": {"properties": {"hr": {"type": "null"}}, "required": ["hr"]},
+      "then": {"properties": {"hr_q": {"const": 0}, "hr_ok": {"const": false}}}
+    },
+    {
+      "description": "hr_ok true => hr_q >= 0.6 (ppg_hr.cpp:313, config.h:160)",
+      "if": {"properties": {"hr_ok": {"const": true}}, "required": ["hr_ok"]},
+      "then": {"properties": {"hr_q": {"minimum": 0.6}}}
+    },
+    {
+      "description": "state removed => hr, skin, act, act_lvl, task null, hr_q 0, hr_ok false (armband_app.cpp:1212-1228, 1274)",
+      "if": {"properties": {"state": {"const": "removed"}}, "required": ["state"]},
+      "then": {"properties": {
+        "hr": {"type": "null"}, "hr_q": {"const": 0}, "hr_ok": {"const": false}, "skin": {"type": "null"},
+        "act": {"type": "null"}, "act_lvl": {"type": "null"}, "task": {"type": "null"}
+      }}
+    },
+    {
+      "description": "sensors.ppg false => hr null, unless demo.sim lists hr (armband_app.cpp:1214-1222)",
+      "if": {
+        "properties": {"sensors": {"properties": {"ppg": {"const": false}}, "required": ["ppg"]}},
+        "required": ["sensors"],
+        "not": {"properties": {"demo": {"type": "object", "required": ["sim"], "properties": {"sim": {"type": "array", "contains": {"const": "hr"}}}}}, "required": ["demo"]}
+      },
+      "then": {"properties": {"hr": {"type": "null"}}}
+    },
+    {
+      "description": "sensors.skin false => skin null, unless demo.sim lists skin (armband_app.cpp:311-321, 1223)",
+      "if": {
+        "properties": {"sensors": {"properties": {"skin": {"const": false}}, "required": ["skin"]}},
+        "required": ["sensors"],
+        "not": {"properties": {"demo": {"type": "object", "required": ["sim"], "properties": {"sim": {"type": "array", "contains": {"const": "skin"}}}}}, "required": ["demo"]}
+      },
+      "then": {"properties": {"skin": {"type": "null"}}}
+    },
+    {
+      "description": "demo on and sensors.ppg false => demo.sim lists hr (armband_app.cpp:881, 1218-1222)",
+      "if": {
+        "properties": {"demo": {"type": "object"}, "sensors": {"properties": {"ppg": {"const": false}}, "required": ["ppg"]}},
+        "required": ["demo", "sensors"]
+      },
+      "then": {"properties": {"demo": {"properties": {"sim": {"contains": {"const": "hr"}}}}}}
+    },
+    {
+      "description": "demo on and sensors.skin false => demo.sim lists skin (armband_app.cpp:882, 318-321)",
+      "if": {
+        "properties": {"demo": {"type": "object"}, "sensors": {"properties": {"skin": {"const": false}}, "required": ["skin"]}},
+        "required": ["demo", "sensors"]
+      },
+      "then": {"properties": {"demo": {"properties": {"sim": {"contains": {"const": "skin"}}}}}}
+    },
+    {
+      "description": "demo on and not removed => core and core_var set (the virtual worker's; armband_app.cpp:602-615)",
+      "if": {
+        "properties": {"demo": {"type": "object"}, "state": {"enum": ["worn", "working", "resting"]}},
+        "required": ["demo", "state"]
+      },
+      "then": {"properties": {"core": {"type": "number"}, "core_var": {"type": "number"}}}
+    },
+    {
+      "description": "sensors.imu false => act and task null (armband_app.cpp:1227, 1274)",
+      "if": {"properties": {"sensors": {"properties": {"imu": {"const": false}}, "required": ["imu"]}}, "required": ["sensors"]},
+      "then": {"properties": {"act": {"type": "null"}, "task": {"type": "null"}}}
+    },
+    {
+      "description": "check flags only for fitted sensors: sensors.ppg false => no hr_* (armband_app.cpp:1275)",
+      "if": {"properties": {"sensors": {"properties": {"ppg": {"const": false}}, "required": ["ppg"]}}, "required": ["sensors"]},
+      "then": {"properties": {"check": {"items": {"not": {"enum": ["hr_range", "hr_spike", "hr_stuck"]}}}}}
+    },
+    {
+      "description": "check flags only for fitted sensors: sensors.skin false => no skin_* (armband_app.cpp:1275; skinNow 307-310)",
+      "if": {"properties": {"sensors": {"properties": {"skin": {"const": false}}, "required": ["skin"]}}, "required": ["sensors"]},
+      "then": {"properties": {"check": {"items": {"not": {"enum": ["skin_range", "skin_spike", "skin_stuck"]}}}}}
+    },
+    {
+      "description": "check flags only for fitted sensors: sensors.amb false => no air_* (armband_app.cpp:1276)",
+      "if": {"properties": {"sensors": {"properties": {"amb": {"const": false}}, "required": ["amb"]}}, "required": ["sensors"]},
+      "then": {"properties": {"check": {"items": {"not": {"enum": ["air_range", "air_spike"]}}}}}
+    },
+    {
+      "description": "check flags only for fitted sensors: sensors.imu false => no imu_stuck (safeflow_monitor.cpp:43; armband_app.cpp:175-181)",
+      "if": {"properties": {"sensors": {"properties": {"imu": {"const": false}}, "required": ["imu"]}}, "required": ["sensors"]},
+      "then": {"properties": {"check": {"items": {"not": {"const": "imu_stuck"}}}}}
+    },
+    {
+      "description": "fall_left_s within the default stage length: check <= 15 s, countdown <= 30 s (FALL_FLOW_CHECK_MS, FALL_FLOW_COUNTDOWN_MS, fall_flow.h:84-89; build flags can change them)",
+      "if": {"properties": {"fall_st": {"const": "check"}}, "required": ["fall_st"]},
+      "then": {"properties": {"fall_left_s": {"maximum": 15}}},
+      "else": {"properties": {"fall_left_s": {"maximum": 30}}}
+    },
+    {
+      "description": "demo on => demo fall timers: check <= 5 s (FALL_FLOW_CHECK_DEMO_MS, fall_flow.h:78-80; the loop passes demo mode to the flow before each telemetry, armband_app.cpp:243, 264-266; a change applies to the running stage at once, fall_flow.h:51-53)",
+      "if": {"properties": {"demo": {"type": "object"}, "fall_st": {"const": "check"}}, "required": ["demo", "fall_st"]},
+      "then": {"properties": {"fall_left_s": {"maximum": 5}}}
+    },
+    {
+      "description": "demo on => demo fall timers: countdown <= 10 s (FALL_FLOW_COUNTDOWN_DEMO_MS, fall_flow.h:81-83; armband_app.cpp:243)",
+      "if": {"properties": {"demo": {"type": "object"}, "fall_st": {"const": "countdown"}}, "required": ["demo", "fall_st"]},
+      "then": {"properties": {"fall_left_s": {"maximum": 10}}}
+    }
+  ]
+}

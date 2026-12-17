@@ -1,0 +1,1 @@
+{"v":1,"type":"status","dev":"arm-fab0","role":"armband","seq":449,"ts":835372,"tsync":false,"fw":"0.1.0","online":true,"uptime_s":833,"sensors":{"ppg":false,"skin":false,"imu":true,"amb":true,"globe":false},"bat_v":null,"rssi":null,"ip":null,"sim":false}

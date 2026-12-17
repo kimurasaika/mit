@@ -1,2 +1,26 @@
 *.bak
 *.pre-*
+
+# SafeFlow hw + sim (from safeflow-mit-hackathon-2026)
+secrets.h
+.env
+.env.*
+*.pem
+*.key
+*.mp4
+*.mov
+*.webm
+*.wav
+*.mp3
+proximity-3d/out/
+proximity-3d/dist/
+.pio/
+node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+_scratch/
