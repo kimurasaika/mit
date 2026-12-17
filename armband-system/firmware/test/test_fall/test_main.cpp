@@ -1014,25 +1014,28 @@ void test_flow_button_cancel() {
   TEST_ASSERT_EQUAL_INT(0, r.helps);
 }
 
-// Help: a short press does nothing; 2.9 s held does nothing; >= 3 s clears.
+// Help: one short press clears it (team decision 2026-12-17); a >= 3 s hold clears it too
+// (fires while held) and its release is no short press.
 void test_flow_long_press_clears_help() {
   Rig r;
   r.stillFor(5);
   r.flow.trigger(r.t, FallSrc::Demo);
   r.stillFor(15.5f);
   TEST_ASSERT_EQUAL(FallState::Help, r.flow.state());
+  r.stillFor(2.0f);  // past FALL_FLOW_HELP_GRACE_MS (a press right after help starts is ignored)
   r.pressed = true;
   r.stillFor(0.4f);
   r.pressed = false;
   r.stillFor(0.4f);
+  TEST_ASSERT_EQUAL(FallState::None, r.flow.state());
+  TEST_ASSERT_EQUAL_INT(1, r.clears);
+  TEST_ASSERT_EQUAL(FallBy::Button, r.lastClear);
+  TEST_ASSERT_FALSE(r.flow.takeClick());
+  r.stillFor(5);
+  r.flow.trigger(r.t, FallSrc::Demo);
+  r.stillFor(15.5f);
   TEST_ASSERT_EQUAL(FallState::Help, r.flow.state());
-  r.pressed = true;
-  r.stillFor(2.88f);  // 2.88 s minus the 30 ms debounce: short of 3 s
-  TEST_ASSERT_EQUAL(FallState::Help, r.flow.state());
-  r.pressed = false;
-  r.stillFor(0.4f);
-  TEST_ASSERT_EQUAL(FallState::Help, r.flow.state());
-  TEST_ASSERT_EQUAL_INT(0, r.clears);
+  r.clears = 0;
   r.pressed = true;
   r.stillFor(3.2f);  // fires while still held
   TEST_ASSERT_EQUAL(FallState::None, r.flow.state());
@@ -1044,7 +1047,7 @@ void test_flow_long_press_clears_help() {
 }
 
 // Double click in state none = manual help ("help" "button"); the first click is
-// still the alarm OK; two clicks too far apart are two OKs, no help; the >= 3 s hold clears it.
+// still the alarm OK; two clicks too far apart are two OKs, no help; one press clears help.
 void test_flow_double_click_help() {
   Rig r;
   r.stillFor(5);
@@ -1058,10 +1061,13 @@ void test_flow_double_click_help() {
   TEST_ASSERT_EQUAL(FallSrc::Button, r.helpSrc);
   TEST_ASSERT_EQUAL_STRING("button", fallSrcName(FallSrc::Button));
   TEST_ASSERT_EQUAL_UINT16(3000, r.flow.buzzerHz());
-  click(0.15f, 0.2f);  // a short press in help does nothing
+  click(0.15f, 0.2f);  // a press inside the 1.5 s help grace is ignored (panic triple click)
   TEST_ASSERT_EQUAL(FallState::Help, r.flow.state());
-  r.pressed = true; r.stillFor(3.2f); r.pressed = false; r.stillFor(0.4f);  // hold clears it
+  r.stillFor(1.5f);
+  click(0.15f, 0.2f);  // one press clears help
   TEST_ASSERT_EQUAL(FallState::None, r.flow.state());
+  TEST_ASSERT_FALSE(r.flow.takeClick());
+  r.stillFor(1.0f);
   // two clicks 1.5 s apart: two OKs, no help
   click(0.15f, 1.5f);
   TEST_ASSERT_TRUE(r.flow.takeClick());
@@ -1122,22 +1128,27 @@ void test_flow_click_only_in_none() {
   TEST_ASSERT_EQUAL(FallState::None, r.flow.state());
   TEST_ASSERT_EQUAL_INT(2, r.cancels);
   TEST_ASSERT_FALSE(r.flow.takeClick());
-  // help: a short press -> help stays, no clear, no click
+  // help: a short press clears help, no click
   r.flow.trigger(r.t, FallSrc::Demo);
   r.stillFor(15.5f);
   TEST_ASSERT_EQUAL(FallState::Help, r.flow.state());
+  r.stillFor(2.0f);  // past the help grace
   r.pressed = true;
   r.stillFor(0.2f);
   r.pressed = false;
   r.stillFor(0.4f);
-  TEST_ASSERT_EQUAL(FallState::Help, r.flow.state());
-  TEST_ASSERT_EQUAL_INT(0, r.clears);
+  TEST_ASSERT_EQUAL(FallState::None, r.flow.state());
+  TEST_ASSERT_EQUAL_INT(1, r.clears);
   TEST_ASSERT_FALSE(r.flow.takeClick());
-  // help: the >= 3 s hold clears it ("button"); its release is no click
+  // help: the >= 3 s hold clears it too ("button"); its release is no click
+  r.stillFor(5);
+  r.flow.trigger(r.t, FallSrc::Demo);
+  r.stillFor(15.5f);
+  TEST_ASSERT_EQUAL(FallState::Help, r.flow.state());
   r.pressed = true;
   r.stillFor(3.2f);
   TEST_ASSERT_EQUAL(FallState::None, r.flow.state());
-  TEST_ASSERT_EQUAL_INT(1, r.clears);
+  TEST_ASSERT_EQUAL_INT(2, r.clears);
   TEST_ASSERT_EQUAL(FallBy::Button, r.lastClear);
   TEST_ASSERT_EQUAL_STRING("button", fallByName(r.lastClear));
   r.pressed = false;

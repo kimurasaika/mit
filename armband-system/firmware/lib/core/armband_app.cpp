@@ -1021,6 +1021,7 @@ void ArmbandApp::composePage(uint32_t now) {
   }
   const FallState fs = fall_.state();
   if (fs != FallState::None) {
+    flashOn_ = false;
     const int left = fall_.leftS(now);
     pageBig_[0] = true;
     if (fs == FallState::Check) {
@@ -1036,14 +1037,14 @@ void ArmbandApp::composePage(uint32_t now) {
     } else {
       rowf(page_[0], "HELP!");
       rowf(page_[2], fall_.src() == FallSrc::Button ? "SOS: 2 clicks" : "Help alert sent");
-      rowf(page_[3], "Hold button 3 s");
+      rowf(page_[3], "Press button");
       rowf(page_[4], "to clear.");
     }
     rowf(page_[6], "%s", demo);
     rowf(page_[7], "%s", head);
     return;
   }
-  if (flashOn_ && now - flashAt_ < DISPLAY_FLASH_MS) {  // banner after a button action
+  if (flashOn_ && (int32_t)(now - flashAt_) < (int32_t)DISPLAY_FLASH_MS) {  // banner after a button action
     pageBig_[0] = true;
     rowf(page_[0], "%s", flash_);
     rowf(page_[3], "%s", flashSub_);
@@ -1055,36 +1056,39 @@ void ArmbandApp::composePage(uint32_t now) {
   const uint8_t sim = demoSim();
   const bool removed = wear_.removed();
   rowf(page_[0], "%s", head);
-  if (ack_.clickable(now)) rowf(page_[1], "Button: OK");  // an alarm sounds: a click OKs it
-  const float c = coreEst();
-  if (isNum(c))
-    rowf(page_[2], "Core %5.2f C%s", (double)c, (sim & DEMO_SIM_CORE) ? " SIM" : "");
+  // Normal page = the sensors this band really has (air DHT20, IMU, light); body values when fitted or SIM.
+  if (ack_.clickable(now))
+    rowf(page_[1], "Button: OK");  // an alarm sounds: a click OKs it
+  else if (isNum(amb_))
+    rowf(page_[1], "Air %4.1fC %3.0f%%", (double)amb_, isNum(rh_) ? (double)rh_ : 0.0);
   else
-    rowf(page_[2], "Core --.-- C");
+    rowf(page_[1], "Air --.-C  --%%");
+  if (isNum(hi_))
+    rowf(page_[2], "Heat idx %5.1fC", (double)hi_);
+  else
+    rowf(page_[2], "Heat idx  --.-C");
+  rowf(page_[3], "Act %-8s", actKnown_ && !removed ? actLevelName(actLvl_) : "--");
+  if (sens_.light && !removed) {
+    if (sun_.level() >= 2)
+      rowf(page_[4], "SHADE %d MIN NOW", SUN_RESET_SHADE_MIN);
+    else
+      rowf(page_[4], "Sun %3d/%d min", sun_.minutes(), sun_.warnMin());
+  }
+  const float c = coreEst();
   float hr = NAN;
   if (sens_.ppg && !removed && ppg_.ok())
     hr = ppg_.hr();
   else if ((sim & DEMO_SIM_HR) && !removed)
     hr = vw_.hr();
-  if (isNum(hr))
-    rowf(page_[3], "HR   %3.0f bpm%s", (double)hr, (sim & DEMO_SIM_HR) ? " SIM" : "");
-  else
-    rowf(page_[3], "HR   --- bpm");
-  char p[8];
-  if (isNum(psi_))
-    snprintf(p, sizeof(p), "%4.1f", (double)psi_);
-  else
-    snprintf(p, sizeof(p), " ---");
-  // "PSI 4.2 moderate" = 16 characters: no space after PSI (p is 4 wide, " 4.2" / "10.0")
-  rowf(page_[4], "PSI%s %s", p, actKnown_ && !removed ? actLevelName(actLvl_) : "");
-  // Sun exposure (light sensor only): "Sun  12/45 min", or the break call at warning.
-  if (sens_.light && !removed) {
-    if (sun_.level() >= 2)
-      rowf(page_[5], "SHADE %d MIN NOW", SUN_RESET_SHADE_MIN);
-    else
-      rowf(page_[5], "Sun %3d/%d min", sun_.minutes(), sun_.warnMin());
-  }
-  rowf(page_[6], "%s", demo);
+  char hrs[5], cs[6];
+  if (isNum(hr)) snprintf(hrs, sizeof(hrs), "%3.0f", (double)hr); else snprintf(hrs, sizeof(hrs), "---");
+  if (isNum(c)) snprintf(cs, sizeof(cs), "%4.1f", (double)c); else snprintf(cs, sizeof(cs), "--.-");
+  const float sk = skinOut(now);
+  char sks[6];
+  if (isNum(sk)) snprintf(sks, sizeof(sks), "%4.1f", (double)sk); else snprintf(sks, sizeof(sks), "--.-");
+  rowf(page_[5], "Skin %sC%s", sks, (sim & DEMO_SIM_SKIN) ? " SIM" : "");          // thermistor / MAX30205
+  rowf(page_[6], "HR %s C%s%s", hrs, cs, (sim & (DEMO_SIM_HR | DEMO_SIM_CORE)) ? " SIM" : "");
+  if (demo[0]) rowf(page_[3], "Act %-6.6s %s", actKnown_ && !removed ? actLevelName(actLvl_) : "--", "DEMO");
   char sc[17] = "";
   size_t len = 0;
   for (int i = 0; i < nScn_; ++i) {
@@ -1092,7 +1096,7 @@ void ArmbandApp::composePage(uint32_t now) {
     if (w < 0 || (size_t)w >= sizeof(sc) - len) break;
     len += (size_t)w;
   }
-  rowf(page_[7], "%s", sc);
+  rowf(page_[7], "%s", nScn_ > 0 ? sc : "1=OK 2=SOS");
 }
 
 // Writes at most ONE changed row per call (each row is a few ms of I2C), so the

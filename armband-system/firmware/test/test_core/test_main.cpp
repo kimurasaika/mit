@@ -3278,10 +3278,9 @@ static void test_alarm_ack_hub_vibrate_click() {
 }
 
 // The fall flow keeps its button rules while an alarm sounds too: in check and in the
-// countdown a click cancels the fall ("fall_cancel" button) and is no alarm OK; in help a
-// short click (and a 40 ms bump) does nothing: no alarm_ack, no help_clear, OLED still
-// "Hold button 3 s"; only the >= 3 s hold clears help ("help_clear" button), and its
-// release is no click.
+// countdown a click cancels the fall ("fall_cancel" button) and is no alarm OK; in help
+// (OLED "Press button") one short click clears help ("help_clear" button) and is no
+// alarm OK; the >= 3 s hold clears it too and its release is no click.
 static void test_alarm_ack_fall_states_keep_button_rules() {
   AckRig r;
   AppConfig cfg;
@@ -3321,13 +3320,19 @@ static void test_alarm_ack_fall_states_keep_button_rules() {
   TEST_ASSERT_EQUAL(1, countEv(r.out, "help", "demo", m));
   app.onCommand(kVibDanger);
   runApp(app, r.clk, 300);
-  r.click(app);      // short click
-  r.click(app, 40);  // a 40 ms bump
-  TEST_ASSERT_EQUAL((int)FallState::Help, (int)app.fallFlow().state());
-  TEST_ASSERT_EQUAL(0, countEv(r.out, "alarm_ack", nullptr, m));
-  TEST_ASSERT_EQUAL(0, countEv(r.out, "help_clear", nullptr, m));
   TEST_ASSERT_TRUE(r.disp.rows[0].find("HELP!") == 0);
-  TEST_ASSERT_EQUAL_STRING("Hold button 3 s", r.disp.rows[3].c_str());
+  TEST_ASSERT_EQUAL_STRING("Press button", r.disp.rows[3].c_str());
+  runApp(app, r.clk, 1500);  // past FALL_FLOW_HELP_GRACE_MS
+  r.click(app);  // one short click clears help
+  TEST_ASSERT_EQUAL((int)FallState::None, (int)app.fallFlow().state());
+  TEST_ASSERT_EQUAL(0, countEv(r.out, "alarm_ack", nullptr, m));
+  TEST_ASSERT_EQUAL(1, countEv(r.out, "help_clear", "button", m));
+  // help again: the >= 3 s hold clears it too
+  runApp(app, r.clk, 6000);
+  m = r.out.msgs.size();
+  app.onCommand(kFallTest);
+  runApp(app, r.clk, FALL_FLOW_CHECK_MS + FALL_FLOW_COUNTDOWN_MS + 500);
+  TEST_ASSERT_EQUAL((int)FallState::Help, (int)app.fallFlow().state());
   r.btn.down = true;
   runApp(app, r.clk, 3200);
   TEST_ASSERT_EQUAL(1, countEv(r.out, "help_clear", "button", m));
@@ -3692,7 +3697,7 @@ static void test_armband_app_sun_exposure_break() {
   TEST_ASSERT_EQUAL(45, d["sun_lim"].as<int>());  // moderate work, heat index < 42
   TEST_ASSERT_TRUE(d["sensors"]["light"].as<bool>());
   TEST_ASSERT_TRUE(arrayHas(d["why"], "sun"));
-  TEST_ASSERT_EQUAL_STRING("SHADE 15 MIN NOW", app.pageRow(5));
+  TEST_ASSERT_EQUAL_STRING("SHADE 15 MIN NOW", app.pageRow(4));
   // shade: after 15 minutes the break is credited and "sun" leaves the reasons
   light.mv = 600.0f;
   const size_t ev0 = eventList(out).size();
@@ -3709,7 +3714,7 @@ static void test_armband_app_sun_exposure_break() {
   TEST_ASSERT_FALSE(d["sun"].as<bool>());
   TEST_ASSERT_EQUAL(0, d["sun_min"].as<int>());
   TEST_ASSERT_EQUAL(45, d["sun_lim"].as<int>());
-  TEST_ASSERT_EQUAL_STRING("Sun   0/45 min", app.pageRow(5));
+  TEST_ASSERT_EQUAL_STRING("Sun   0/45 min", app.pageRow(4));
 }
 
 // No light sensor: light / sun / sun_min null, sensors.light false, no OLED sun row.

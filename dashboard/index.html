@@ -176,6 +176,7 @@ const DEVS = ["arm-01","arm-02","arm-03","arm-04","arm-05","arm-06","arm-07","ar
 const W = {};            // dev -> {t: last telemetry, hist: [{ts,hr,core,psi}], online, lastSeen, fallUntil}
 const alerts = [];       // {id, dev, kind, risk, text, ts, ack}
 let selected = null, aid = 0, siteEnv = null;
+let warming = false;
 const HIST_MS = 10*60*1000;
 const fmt = (v,d=1) => v==null ? "—" : Number(v).toFixed(d);
 const nm = dev => dev;
@@ -249,6 +250,7 @@ function command(dev, obj){
 
 // ---------- rendering ----------
 function render(){
+  if (warming) return;
   const devs = Object.keys(W);
   const rank = d => { const r = effRisk(W[d]); return r==="off" ? 1.5 : RISK.indexOf(r); };
   devs.sort((a,b) => rank(b)-rank(a) || a.localeCompare(b));
@@ -299,8 +301,8 @@ function render(){
       ${a.ack ? "" : `<button data-ack="${a.id}">Ack</button>`}</div>`).join("") : `<div class="empty">No alerts</div>`;
   document.querySelectorAll("[data-ack]").forEach(b => b.onclick = () => {
     const a = alerts.find(a=>a.id==b.dataset.ack); a.ack = true;
-    if (a.kind==="fall" || a.kind==="help") W[a.dev].fallUntil = 0;
-    render();
+    if (a.kind==="fall" || a.kind==="help"){ if (W[a.dev]) W[a.dev].fallUntil = 0; command(a.dev, {cmd:"fall", action:"cancel"}); }
+    else render();
   });
   renderDetail();
   renderCrowd();
@@ -350,7 +352,8 @@ function renderDetail(){
       <button class="danger" data-c='{"cmd":"vibrate","pattern":"danger"}'>Vibrate: stop work</button>
       <button data-c='{"cmd":"cooling","on":${!t.cooling}}'>${t.cooling?"Cooling off":"Send cooling"}</button>
       <button data-c='{"cmd":"ping"}'>Ping</button>
-      <button onclick="window.open('worker.html?dev='+encodeURIComponent(selected),'_blank','noopener')">📱 Worker view</button>
+      <button data-c='{"cmd":"fall","action":"cancel"}'>Cancel fall / clear help</button>
+      <button onclick="const u=client&&document.getElementById('mqttUrl').value.trim();window.open('worker.html?dev='+encodeURIComponent(selected)+(u?'&mqtt='+encodeURIComponent(u):''),'_blank','noopener')">📱 Worker view</button>
     </div>
     <div class="log mono">${cmdLog.length ? cmdLog.map(esc).join("\n") : "Commands sent to the band appear here"}</div>`;
   el.querySelectorAll("[data-c]").forEach(b => b.onclick = () => command(selected, JSON.parse(b.dataset.c)));
@@ -581,13 +584,16 @@ const sim = (() => {
 
 // pre-fill history quickly so charts have data on first view
 (function warm(){
+  warming = true;
   const realNow = Date.now; let fake = realNow() - 300000;
   Date.now = () => fake;
   for (let i=0;i<150;i++){ sim.start(); sim.stop(); fake += 2000; }
   Date.now = realNow; alerts.length = 0; aid = 0;
   Object.values(W).forEach((x,i) => { const h = (90 + i*13) * 60000; x.shiftStart = now() - h; x.workMs = h * .85; x.workSince = x.t?.state === "working" ? now() - (20 + i*7) * 60000 : null; x.rec = [88,72,55,47,33,26,15,64][i % 8]; x.fLevel = null; x.hist.forEach(p => p.rec = x.rec); });   // DEMO ONLY
   sim.start();
+  warming = false;
 })();
+render();
 
 // ---------- real data: MQTT over WebSocket ----------
 let client = null;
@@ -595,8 +601,11 @@ document.getElementById("mqttBtn").onclick = async () => {
   const url = document.getElementById("mqttUrl").value.trim();
   if (client){ client.end(); client = null; sendCmd = (dev, cmd) => sim.cmd(dev, cmd); document.getElementById("mqttBtn").textContent = "Connect"; document.getElementById("srcLbl").textContent = "Simulated data"; return; }
   if (!url) return;
-  if (!window.mqtt) try { await new Promise((ok,err) => { const s = document.createElement("script"); s.src = "https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"; s.onload = ok; s.onerror = err; document.head.appendChild(s); }); } catch { document.getElementById("srcLbl").textContent = "Could not load MQTT library (needs internet)"; return; }
+  const loadScript = src => new Promise((ok,err) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = err; document.head.appendChild(s); });
+  if (!window.mqtt) try { await loadScript("mqtt.min.js").catch(() => loadScript("https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js")); } catch { document.getElementById("srcLbl").textContent = "Could not load MQTT library (needs internet)"; return; }
   sim.stop(); document.getElementById("simBtn").textContent = "Simulator off"; document.getElementById("simBtn").classList.remove("primary");
+  for (const k of Object.keys(W)) delete W[k];
+  alerts.length = 0; selected = null; siteEnv = null; render();
   client = mqtt.connect(url);
   client.on("error", e => { document.getElementById("srcLbl").textContent = "MQTT error: " + e.message; });
   client.on("connect", () => { client.subscribe("safedor/v1/#"); document.getElementById("srcLbl").textContent = "Live · " + url; });

@@ -28,6 +28,7 @@
 #include "drivers/mpu6050_imu.h"
 #include "drivers/net_config.h"
 #include "drivers/net_link.h"
+#include "drivers/therm_adc.h"
 #include "drivers/oled_ssd1306.h"
 #include "drivers/serial_lines.h"
 #include "drivers/sht31_ambient.h"
@@ -43,6 +44,9 @@ drv::NetLink g_net;
 drv::EspOutput g_out(Serial, &g_net);
 drv::Max30102Ppg g_ppg(Wire);
 drv::Max30205Temp g_skin(Wire, I2C_ADDR_MAX30205);
+#if PIN_THERM_ADC >= 0
+drv::AdcThermistor g_therm(PIN_THERM_ADC);  // skin temp from an NTC on an ADC pin
+#endif
 // Motion: MPU6050 board, else the kit's Grove LIS3DHTR. Air: SHT31, else the
 // kit's Grove DHT20 (optional on the band; the hub's site env otherwise).
 drv::Mpu6050Imu g_mpu(Wire, I2C_ADDR_MPU6050);
@@ -107,7 +111,11 @@ void setup() {
   hal::ArmbandHal hal;
   hal.clock = &g_clock;
   hal.ppg = &g_ppg;
+#if PIN_THERM_ADC >= 0
+  hal.skin = &g_therm;
+#else
   hal.skin = &g_skin;
+#endif
   hal.imu = &g_imu;
   hal.ambient = &g_amb;
 #if PIN_ONEWIRE >= 0

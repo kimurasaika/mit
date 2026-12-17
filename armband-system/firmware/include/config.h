@@ -919,6 +919,9 @@
 // (-DPIN_VIBRATOR=44 -DPIN_FAN_PWM=44; never D6 = GPIO43: the ROM prints the boot
 // log on it, so the motor would buzz at every reset). With the light sensor on the
 // motor pin the armband runs without the motor and the robot build stops with an #error.
+#ifndef PIN_THERM_ADC
+#define PIN_THERM_ADC -1                 // NTC thermistor as skin temp (drivers/therm_adc.h); -1 = MAX30205
+#endif
 #ifndef PIN_LIGHT_ADC
 #define PIN_LIGHT_ADC -1
 #endif

@@ -15,9 +15,9 @@
 //   countdown -> help       after 10 s (demo) / 30 s (field): worker may be down
 //   none      -> help       double click (two short presses, releases <= 600 ms apart):
 //                           the wearer asks for help -> event "help" "button" (manual SOS)
-//   help      -> none       button held >= 3 s -> help cleared "button"
-//                           (a short press does nothing in help; a press already
-//                           down when help starts counts only after a release)
+//   help      -> none       button press (short or long) -> help cleared "button"
+//                           (team decision 2026-12-17: one press clears help, was a 3 s hold;
+//                           a press already down when help starts counts only after a release)
 //   check / countdown -> none  hubCancel() -> cancelled "hub"
 //   help      -> none       hubCancel() -> help cleared "hub"
 //   back to none            the tree is reset (as the sketch): no new tree
@@ -68,7 +68,7 @@
 //                                 the second press of a double click starts help instead.
 //                                 The app uses it as the alarm OK (alarm_ack.h). Never
 //                                 set by a press in check / countdown (= cancel), in
-//                                 help (short press does nothing there), by a long
+//                                 help (= clear), by a long
 //                                 press or by the release after one.
 //   takeTreeVerdict(res)          every tree verdict (fall or not) with its 6
 //                                 features, for logs; also while gated / in a flow
@@ -97,7 +97,7 @@
 #define FALL_FLOW_MOVE_HOLD_MS 2000UL         // ... for this long during the check -> "moved"
 #endif
 #ifndef FALL_FLOW_LONG_PRESS_MS
-#define FALL_FLOW_LONG_PRESS_MS 3000UL        // long press (clears help)
+#define FALL_FLOW_LONG_PRESS_MS 3000UL        // long press (fires while held; also clears help)
 #endif
 #ifndef FALL_FLOW_DOUBLE_CLICK_MS
 #define FALL_FLOW_DOUBLE_CLICK_MS 600UL      // second short press released within this of the first = help

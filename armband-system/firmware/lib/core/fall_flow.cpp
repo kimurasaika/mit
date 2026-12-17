@@ -1,5 +1,9 @@
 #include "fall_flow.h"
 
+#ifndef FALL_FLOW_HELP_GRACE_MS
+#define FALL_FLOW_HELP_GRACE_MS 1500UL
+#endif
+
 namespace core {
 
 namespace {
@@ -177,7 +181,7 @@ void FallFlow::onShortPress(uint32_t now) {
   } else if (st_ == FallState::None) {
     if (clickArmed_ && now - lastClickAt_ <= FALL_FLOW_DOUBLE_CLICK_MS) {
       // double click: manual help request (SOS). Same help state as a fall nobody
-      // cancelled: buzzer + event "help" "button"; only the >= 3 s hold or the hub clears it.
+      // cancelled: buzzer + event "help" "button"; a press (or the hub) clears it.
       clickArmed_ = false;
       src_ = FallSrc::Button;
       helpEdge_ = true;
@@ -188,8 +192,13 @@ void FallFlow::onShortPress(uint32_t now) {
       lastClickAt_ = now;
       clickEdge_ = true;  // not ours: the app's alarm OK (takeClick)
     }
+  } else if (st_ == FallState::Help) {
+    if (now - stateAt_ < FALL_FLOW_HELP_GRACE_MS) return;
+    // one press clears help (team decision 2026-12-17; was the >= 3 s hold only). Never a click.
+    clearEdge_ = true;
+    clearBy_ = FallBy::Button;
+    endFlow(now);
   }
-  // help: a short press does not clear an alert (only the >= 3 s hold) and is no click
 }
 
 void FallFlow::onLongPress(uint32_t now) {

@@ -143,9 +143,9 @@ function ingest(m){
     S.t = m; if (m.sensors) S.sensors = m.sensors;
   } else if (m.type === "event"){
     if (m.ev === "fall"){ S.fallUntil = now()+5*60*1000; startFallCheck(); }
-    else if (m.ev === "fall_cancel"){ S.fallUntil = 0; if (fallTimer){ clearInterval(fallTimer); fallTimer = null; alarm(false); $("fall").style.display = "none"; } push("ok", m.detail === "moved" ? "Fall alarm cancelled — you moved" : "Fall alarm cancelled on the band"); }
+    else if (m.ev === "fall_cancel"){ S.fallUntil = 0; closeFall(); push("ok", m.detail === "moved" ? "Fall alarm cancelled — you moved" : "Fall alarm cancelled on the band"); }
     else if (m.ev === "help"){ S.fallUntil = now()+5*60*1000; push("danger", m.detail === "button" ? "SOS sent from the band (double click)" : "Help alert sent to your supervisor"); }
-    else if (m.ev === "help_clear"){ S.fallUntil = 0; push("ok","Help alert cleared"); }
+    else if (m.ev === "help_clear"){ S.fallUntil = 0; closeFall(); push("ok","Help alert cleared"); }
     else if (m.ev === "risk_change") push(m.risk, `Status ${TH[m.prev]||m.prev} → ${TH[m.risk]||m.risk}`);
     else if (m.ev === "rest_start") push("ok","Break started");
     else if (m.ev === "removed" && S.t?.state !== "removed") push("warning","Band taken off the arm");
@@ -217,7 +217,7 @@ function render(){
 }
 
 // ---------- worker -> hub requests (event on the band's own topic) ----------
-let send = () => {};
+let send = () => {}, sendCmd = () => {};
 
 // ---------- fall check: 15 s to cancel a false alarm (PROPOSED events fall_cancel / fall_confirm, not in API v1) ----------
 const FALL_S = 15;
@@ -245,10 +245,15 @@ function startFallCheck(){
     if (left <= 0) endFallCheck("timeout");
   }, 1000);
 }
+function closeFall(){
+  if (!fallTimer && $("fall").style.display !== "flex") return;
+  clearInterval(fallTimer); fallTimer = null; alarm(false); $("fall").style.display = "none";
+}
 function endFallCheck(how){
   clearInterval(fallTimer); fallTimer = null; alarm(false); $("fall").style.display = "none";
   if (how === "ok"){
     S.fallUntil = 0; send({type:"event", ev:"fall_cancel", detail:"worker confirmed OK"});
+    sendCmd({cmd:"fall", action:"cancel"});
     push("ok","Fall alarm cancelled — you are OK");
   } else {
     send({type:"event", ev:"fall_confirm", detail: how === "help" ? "worker asked for help" : `no answer in ${FALL_S} s`});
@@ -263,17 +268,19 @@ $("restBtn").onclick = () => { send({type:"event", ev:"rest_request"}); push("ca
 
 // ---------- data source: live MQTT (?mqtt=ws://hub:9001) or built-in simulator ----------
 if (DEV && MQTT){
-  const s = document.createElement("script"); s.src = "https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js";
   const fail = txt => { $("stTitle").textContent = txt; $("stText").textContent = MQTT; };
-  s.onerror = () => fail("Could not load MQTT library (needs internet)");
-  s.onload = () => {
+  const start = () => {
+    let mqttReady = false;
     const c = mqtt.connect(MQTT);
-    c.on("connect", () => c.subscribe([`safedor/v1/${DEV}/#`, "safedor/v1/site/env"]));
+    c.on("connect", () => { mqttReady = true; c.subscribe([`safedor/v1/${DEV}/#`, "safedor/v1/site/env"]); });
+    c.on("close", () => { mqttReady = false; });
     c.on("error", e => fail("Cannot reach hub: " + e.message));
     c.on("message", (_, b) => { try { ingest(JSON.parse(b)); } catch {} });
     send = m => c.publish(`safedor/v1/${DEV}/event`, JSON.stringify({v:1, dev:DEV, ts:now(), src:"phone", ...m}));
+    sendCmd = m => { if (c.connected || mqttReady) c.publish(`safedor/v1/${DEV}/cmd`, JSON.stringify({v:1, type:"cmd", ...m})); };
   };
-  document.head.appendChild(s);
+  const load = (src, onErr) => { const s = document.createElement("script"); s.src = src; s.onload = start; s.onerror = onErr; document.head.appendChild(s); };
+  load("mqtt.min.js", () => load("https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js", () => fail("Could not load MQTT library (needs internet)")));
 } else if (DEV){
   // one-band simulator emitting API v1 messages (same shape as the owner dashboard's)
   const i = Math.max(0, DEVS.indexOf(DEV));
