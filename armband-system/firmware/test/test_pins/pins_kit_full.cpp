@@ -11,6 +11,7 @@
 #define PIN_BAT_ADC 3
 #define PIN_LIGHT_ADC 1
 #define PIN_THERM_ADC 7
+#define PIN_BUTTON 8
 #include "config.h"
 
 // buzzer, button, onewire, vibrator, light, thermistor, I2C SDA, I2C SCL, battery

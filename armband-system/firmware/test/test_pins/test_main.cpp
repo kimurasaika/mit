@@ -44,7 +44,7 @@ static void test_kit_light_and_motor_together() {
 // and no two parts share a pin (config.h also stops the build on a clash).
 static void test_kit_full_band_pins() {
   TEST_ASSERT_EQUAL_INT(4, kKitFullPins[0]);
-  TEST_ASSERT_EQUAL_INT(2, kKitFullPins[1]);
+  TEST_ASSERT_EQUAL_INT(8, kKitFullPins[1]);  // external button on D9
   TEST_ASSERT_EQUAL_INT(-1, kKitFullPins[2]);
   TEST_ASSERT_EQUAL_INT(44, kKitFullPins[3]);
   TEST_ASSERT_EQUAL_INT(1, kKitFullPins[4]);

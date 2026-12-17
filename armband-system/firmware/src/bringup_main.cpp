@@ -80,6 +80,21 @@ drv::EspPower g_power(PIN_BAT_ADC, true, BAT_DIVIDER_RATIO, &g_net);  // always 
 core::PpgHr g_hr;
 core::Motion g_motion;
 
+#if defined(SAFEDOR_BOARD_XIAO_S3)
+struct PinFindCand {
+  int gpio;
+  const char* label;
+};
+static const PinFindCand kPinFindCands[] = {{2, "D1"}, {3, "D2"}, {8, "D9"}, {9, "D10"}, {43, "D6"}};
+static bool pinFindSkip(int g) {
+  return g == PIN_VIBRATOR || g == PIN_FAN_PWM || g == PIN_LIGHT_ADC || g == PIN_THERM_ADC ||
+         g == PIN_BUZZER || g == PIN_I2C_SDA || g == PIN_I2C_SCL || g == PIN_BAT_ADC ||
+         g == PIN_ONEWIRE;
+}
+static int8_t pinFindLast[5] = {-1, -1, -1, -1, -1};
+static uint32_t pinFindAt = 0;
+#endif
+
 // The light sensor output must never be driven: no motor / fan test on its pin.
 const bool kLightOnMotorPin = PIN_LIGHT_ADC >= 0 && PIN_LIGHT_ADC == PIN_VIBRATOR;
 const bool kLightOnFanPin = PIN_LIGHT_ADC >= 0 && PIN_LIGHT_ADC == PIN_FAN_PWM;
@@ -265,6 +280,9 @@ void fanRamp() {
 
 void help() {
   Serial.println("keys: v vibrate 0.5 s | b beep | f fan ramp | s rescan + restart drivers | w Wi-Fi/MQTT test | p pause | h help");
+#if defined(SAFEDOR_BOARD_XIAO_S3)
+  Serial.println("  pin finder: press any button wired to GND; prints PINFIND GPIOx (Dy)");
+#endif
 }
 
 void handleKey(int c) {
@@ -430,13 +448,53 @@ void setup() {
 #endif
   help();
   g_lastPrint = g_lastImu = millis();
+#if defined(SAFEDOR_BOARD_XIAO_S3)
+  Serial.print("# pin finder: press the new button; watching");
+  for (size_t i = 0; i < 5; ++i) {
+    const int g = kPinFindCands[i].gpio;
+    if (pinFindSkip(g)) continue;
+    if (g != PIN_BUTTON) pinMode(g, INPUT_PULLUP);
+    Serial.printf(" GPIO%d(%s)", g, kPinFindCands[i].label);
+  }
+  Serial.print("  skipped:");
+  for (size_t i = 0; i < 5; ++i) {
+    const int g = kPinFindCands[i].gpio;
+    if (!pinFindSkip(g)) continue;
+    Serial.printf(" GPIO%d(%s)", g, kPinFindCands[i].label);
+  }
+  Serial.println();
+#endif
 }
 
 void loop() {
   const uint32_t now = millis();
   while (Serial.available() > 0) handleKey(Serial.read());
 #if PIN_BUTTON >= 0
-  g_button.pressed();  // sample every loop: the debounce needs a steady stream of reads
+  {
+    // sample every loop: the debounce needs a steady stream of reads
+    static bool btnWas = false;
+    const bool btn = g_button.pressed();
+    if (btn && !btnWas) {
+      Serial.printf("# button GPIO%d pressed: vibrate 200 ms\n", PIN_BUTTON);
+      buzz(1, 200, 0);
+    }
+    btnWas = btn;
+  }
+#endif
+#if defined(SAFEDOR_BOARD_XIAO_S3)
+  if (now - pinFindAt >= 20) {
+    pinFindAt = now;
+    for (size_t i = 0; i < 5; ++i) {
+      const int g = kPinFindCands[i].gpio;
+      if (pinFindSkip(g)) continue;
+      const int8_t lvl = (int8_t)digitalRead(g);
+      if (pinFindLast[i] >= 0 && lvl != pinFindLast[i]) {
+        Serial.printf("PINFIND GPIO%d (%s) %s\n", g, kPinFindCands[i].label,
+                      lvl == LOW ? "LOW = pressed" : "HIGH = released");
+      }
+      pinFindLast[i] = lvl;
+    }
+  }
 #endif
 
   if (okImu && now - g_lastImu >= IMU_PERIOD_MS) {
