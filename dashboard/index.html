@@ -141,7 +141,7 @@ svg{display:block;width:100%;height:70px}
   </aside>
 </main>
 <div class="foot">Reads SafeFlow armband API v1 (telemetry / event / status on <span class="mono">safedor/v1/&lt;dev&gt;/&lt;type&gt;</span>).
-Core temperature, PSI (Strain) and WBGT are estimates. Work hours are counted from the band's state (working) since its first message. SafeFlow is not a medical device. API v1 collects no location; the crowding panel is a MOCK of a possible UWB add-on (fields floor / nbr / pos).</div>
+Core temperature, PSI (Strain) and WBGT are estimates. Work hours and Fatigue level (REC body battery, Ahmad et al. 2026; coefficients need calibration) are derived on this page from state / act_lvl. SafeFlow is not a medical device. API v1 collects no location; the crowding panel is a MOCK of a possible UWB add-on (fields floor / nbr / pos).</div>
 
 <script>
 // ---------- state ----------
@@ -174,8 +174,9 @@ function ingest(m){
     // work hours (DERIVED from telemetry state; not an API field): time spent in state "working" since the band's first message
     const tnow = now(); x.shiftStart ??= tnow;
     if (x.lastTs && prev?.state === "working") x.workMs = (x.workMs||0) + Math.min(tnow - x.lastTs, 60000);
+    if (x.lastTs) updateRec(x, prev, Math.min(tnow - x.lastTs, 60000)/1000);
     x.lastTs = tnow;
-    x.hist.push({ts:now(), hr:m.hr_ok ? m.hr : null, core:m.core, psi:m.psi, act:m.act, state:m.state});
+    x.hist.push({ts:now(), hr:m.hr_ok ? m.hr : null, core:m.core, psi:m.psi, act:m.act, state:m.state, rec:x.rec});
     if (m.state === "working" && prev?.state !== "working") x.workSince = now();
     if (m.state !== "working") x.workSince = null;
     while (x.hist.length && x.hist[0].ts < now()-HIST_MS) x.hist.shift();
@@ -277,7 +278,7 @@ function card(d){
     </div>
     <div class="meta">
       ${why.map(y=>`<span class="tag why">${y}</span>`).join("")}
-      <span class="tag">${t.state||"—"}</span>${t.act_lvl?`<span class="tag">${t.act_lvl}</span>`:""}
+      ${(f => f ? `<span class="tag r-${f.r}" style="background:var(--cb);color:var(--c);font-weight:600">${f.name} ${f.rec}%</span>` : "")(fatigueLevel(x))}<span class="tag">${t.state||"—"}</span>${t.act_lvl?`<span class="tag">${t.act_lvl}</span>`:""}
       ${t.cooling?`<span class="tag">❄ cooling</span>`:""}
     </div></div>`;
 }
@@ -300,6 +301,7 @@ function renderDetail(){
       <span class="pill">${r==="off"?"offline":r}</span></div>
     <div class="chart"><div class="lbl"><span>Core temp, last 10 min</span><span>${fmt(t.core,2)} °C · limit 38.0</span></div>${spark(x.hist,"core",36.5,39,"var(--warning)",38)}</div>
     <div class="chart"><div class="lbl"><span>Heart rate</span><span>${t.hr_ok?fmt(t.hr,0):"—"} bpm</span></div>${spark(x.hist,"hr",60,180,"var(--accent)")}</div>
+    <div class="chart"><div class="lbl"><span>Fatigue level · body battery (REC, derived)</span><span>${(f => f ? f.name + " · " + f.rec + " %" : "—")(fatigueLevel(x))}</span></div>${spark(x.hist,"rec",0,100,"var(--accent)",20)}</div>
     <div class="chart"><div class="lbl"><span>Heat strain (PSI 0–10)</span><span>${fmt(t.psi)}</span></div>${spark(x.hist,"psi",0,10,"var(--danger)",7)}</div>
     <div class="meta"><span class="tag">work ${hm(x.workMs||0)} h</span><span class="tag">shift from ${x.shiftStart?new Date(x.shiftStart).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):"—"}</span><span class="tag">since break ${x.workSince?hm(now()-x.workSince):"—"}</span><span class="tag">skin ${fmt(t.skin)} °C</span><span class="tag">WBGT ${fmt(t.wbgt)} / ${t.wbgt_lim??"—"}</span><span class="tag">act ${t.act_lvl||"—"}</span></div>
     <div class="cmds">
@@ -379,13 +381,32 @@ function renderCrowd(){
 // ---------- per-worker scores for the heatmap modes ----------
 const recent = (x, ms) => x.hist.filter(p => p.ts > now()-ms);
 const mean = a => a.length ? a.reduce((p,q)=>p+q,0)/a.length : null;
-// fatigue 0-100 (DERIVED from API fields, formula to be validated): average heat strain (psi) over 10 min + hours since the last break
-function fatigue(d){
-  const x = W[d], psi = mean(recent(x, 600000).map(p=>p.psi).filter(v=>v!=null));
-  if (psi == null) return null;
-  const hrs = x.workSince ? (now()-x.workSince)/3600000 : 0;
-  return Math.max(0, Math.min(100, Math.round(psi*8 + hrs*25)));
+// ---------- Fatigue level: REC model (Ahmad et al. 2026, Sci. Rep. 16:40108) ----------
+// REC = Remaining Endurance Capacity, 0-100 % ("body battery"). DERIVED on this page, not an API field.
+// working: REC -= K_fatigue x dt ; resting: REC += K_recovery x dt ; both normalised by IE = 1.5 W/kg x 3600 s = 5400 J/kg.
+// K per act_lvl is OUR mapping by analogy to the paper's Table 2 (W/kg): light ~ carrying load 0.8, heavy ~ standing with load 5.8,
+// moderate 2.5 interpolated; recovery: resting 6.8 (standing), idle while working 5.7 (walking). Needs calibration on real workers.
+const IE = 5400, K_FATIGUE = {light:0.8, moderate:2.5, heavy:5.8}, K_RECOVERY = {resting:6.8, idle:5.7};
+function updateRec(x, prev, dt){
+  if (!prev || prev.state === "removed" || prev.state === "worn") return;
+  x.rec ??= 100;
+  const k = prev.state === "resting" ? -K_RECOVERY.resting
+          : prev.act_lvl && K_FATIGUE[prev.act_lvl] != null ? K_FATIGUE[prev.act_lvl]
+          : -K_RECOVERY.idle;                              // working but act_lvl "rest" -> slow recovery
+  x.rec = Math.max(0, Math.min(100, x.rec - k*dt/IE*100));
 }
+// levels: < 20 % = high fatigue (paper); 40 / 60 % cut-offs are ours. Hysteresis: moving to a better level needs +5 %.
+const FLEVELS = [{min:60, name:"Fresh", r:"ok"}, {min:40, name:"Tired", r:"caution"}, {min:20, name:"Very tired", r:"warning"}, {min:0, name:"Exhausted", r:"danger"}];
+function fatigueLevel(x){
+  if (x.rec == null) return null;
+  const raw = FLEVELS.findIndex(l => x.rec >= l.min);
+  let i = x.fLevel ?? raw;
+  if (raw > i) i = raw;                                    // got worse: switch now
+  else if (raw < i && x.rec >= FLEVELS[i-1].min + 5) i = raw;  // got better: only past the hysteresis band
+  x.fLevel = i;
+  return {...FLEVELS[i], rec:Math.round(x.rec)};
+}
+function fatigue(d){ const x = W[d]; return x.rec == null ? null : Math.round(100 - x.rec); }   // heatmap value: 100 - REC
 // anomaly: rule checks on the live stream; score = sum of weights
 function anomaly(d){
   const x = W[d], t = x.t || {}, why = [];
@@ -426,10 +447,11 @@ const MODES = {
     stats:pts => { const v = pts.filter(q=>q.v!=null), top = v.sort((p,q)=>q.v-p.v)[0];
       return `<div><span>Floor average</span><b>${fmt(mean(v.map(q=>q.v)),2)} °C</b></div><div><span>Hottest</span><b>${top?esc(nm(top.d).split(" ")[0])+" "+fmt(top.v,2):"—"}</b></div><div><span>At or above 38.0 °C</span><b>${v.filter(q=>q.v>=38).length}</b></div>`; } },
   fatigue: { label:"Fatigue", value:fatigue, rgb:v => lerp(HEAT)(v/100),
-    lo:"0 fresh", hi:"100 exhausted", stops:HEAT.join(","), tag:q => q.v==null ? "—" : q.v,
-    hint:"Fatigue (0–100) is DERIVED, not an API field: 8 × average heat strain (psi) over 10 min + 25 per hour since the last break. Formula needs validation.",
-    stats:pts => { const v = pts.filter(q=>q.v!=null).sort((p,q)=>q.v-p.v);
-      return `<div><span>Floor average</span><b>${v.length?Math.round(mean(v.map(q=>q.v))):"—"}</b></div><div><span>Most tired</span><b>${v[0]?esc(nm(v[0].d).split(" ")[0])+" "+v[0].v:"—"}</b></div><div><span>Score 60+ (needs break)</span><b>${v.filter(q=>q.v>=60).length}</b></div>`; } },
+    lo:"Fresh", hi:"Exhausted", stops:HEAT.join(","), tag:q => { const f = fatigueLevel(W[q.d]); return f ? f.name : "—"; },
+    hint:"Fatigue level from REC (body battery, Ahmad et al. 2026): drains while working (faster for heavier act_lvl), recharges while resting. DERIVED, coefficients need calibration. Below 20 % = Exhausted (paper); 40 / 60 % cut-offs are ours.",
+    stats:pts => { const L = pts.map(q => fatigueLevel(W[q.d])).filter(Boolean), c = n => L.filter(f=>f.name===n).length, low = pts.filter(q=>q.v!=null).sort((p,q)=>q.v-p.v)[0];
+      return FLEVELS.map(l => `<div class="r-${l.r}"><span>${l.name}${l.name==="Exhausted"?" (&lt; 20 %)":""}</span><b style="color:${c(l.name)&&l.r!=="ok"?"var(--c)":"inherit"}">${c(l.name)}</b></div>`).join("")
+        + `<div><span>Lowest battery</span><b>${low?esc(low.d)+" "+(100-low.v)+" %":"—"}</b></div>`; } },
 };
 
 // ---------- simulator: emits real API v1 messages ----------
@@ -521,7 +543,7 @@ const sim = (() => {
   Date.now = () => fake;
   for (let i=0;i<150;i++){ sim.start(); sim.stop(); fake += 2000; }
   Date.now = realNow; alerts.length = 0; aid = 0;
-  Object.values(W).forEach((x,i) => { const h = (90 + i*13) * 60000; x.shiftStart = now() - h; x.workMs = h * .85; x.workSince = x.t?.state === "working" ? now() - (20 + i*7) * 60000 : null; });   // DEMO ONLY
+  Object.values(W).forEach((x,i) => { const h = (90 + i*13) * 60000; x.shiftStart = now() - h; x.workMs = h * .85; x.workSince = x.t?.state === "working" ? now() - (20 + i*7) * 60000 : null; x.rec = [88,72,55,47,33,26,15,64][i % 8]; x.fLevel = null; x.hist.forEach(p => p.rec = x.rec); });   // DEMO ONLY
   sim.start();
 })();
 
