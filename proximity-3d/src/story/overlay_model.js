@@ -3,10 +3,11 @@
 // pure function of its arguments (same input -> same output); overlays.js draws the results.
 //
 // Sources of the on-screen text (byte-exact, re-checked by tools/test_story.mjs):
-//   FW   armband-system/firmware/lib/core/armband_app.cpp  riskUpper 974-976, composePage 991-1060
-//        (head "%-8.8s %7s" 999, "Button: OK" 1032, "Core %5.2f C%s" 1035, "PSI%s %s" 1053,
-//        fall pages 1010-1023); rows are 16 characters (vsnprintf(dst, 17, ...)).
-//        Timers: armband-system/firmware/lib/core/fall_flow.h:84-89 (15 s still check, 30 s
+//   FW   armband-system/firmware/lib/core/armband_app.cpp  riskUpper 1010-1013, composePage 1029-1126
+//        (head "%-8.8s %7s" 1035, fall pages 1047-1060, "Button: OK" 1084, "Act %-8s" 1093,
+//        "HR %s C%s%s" 1116, "1=OK 2=SOS" 1125; button banner "ALARM OK" / "Alarm stopped" 834,
+//        DISPLAY_FLASH_MS 3 s); rows are 16 characters (vsnprintf(dst, 17, ...)).
+//        Timers: armband-system/firmware/lib/core/fall_flow.h:87-91 (15 s still check, 30 s
 //        countdown); "whole seconds left" = FallFlow::leftS (fall_flow.cpp:231-236, rounds up).
 //        "Button: OK" window = pattern length + ACK_CLICK_WINDOW_MS (alarm_ack.cpp:48-50,
 //        config.h VIB_* and ACK_CLICK_WINDOW_MS).
@@ -105,24 +106,31 @@ export const row16 = (s) => String(s).slice(0, 16);
 
 export const FW = {
   src: 'armband-system/firmware/lib/core/armband_app.cpp',
-  risk: { caution: 'CAUTION', warning: 'WARNING', danger: 'DANGER' },   // 974-976
+  risk: { caution: 'CAUTION', warning: 'WARNING', danger: 'DANGER' },   // 1010-1012
   riskDefault: 'OK',                                                      // riskUpper default
-  head: '%-8.8s %7s',                                                     // 999
-  buttonOk: 'Button: OK',                                                 // 1032
-  core: 'Core %5.2f C%s',                                                 // 1035
-  coreNone: 'Core --.-- C',                                               // 1037
-  psi: 'PSI%s %s',                                                        // 1053
-  psiNum: '%4.1f',                                                        // 1049
-  psiNone: ' ---',                                                        // 1051
-  fallCheck: ['FALL?%3d', 'Stay still if', 'you need help.', 'Button: cancel'],     // 1010-1013
-  fallCountdown: ['OK?%5d', 'Are you OK?', 'Press button', 'to cancel.'],         // 1015-1018
-  fallHelp: ['HELP!', 'Help alert sent', 'Hold button 3 s', 'to clear.'],          // 1020-1023
-  // 1035: the firmware appends " SIM" to the core row when the value is simulated (DEMO_SIM_CORE);
-  // the film's core values are JOS-3 model values, so the band page shows that suffix
+  head: '%-8.8s %7s',                                                     // 1035
+  buttonOk: 'Button: OK',                                                 // 1084 (row 1 while an alarm is clickable)
+  act: 'Act %-8s',                                                        // 1093 (row 3)
+  actNone: '--',                                                          // 1093: activity unknown (actKnown_ false)
+  hrCore: 'HR %s C%s%s',                                                  // 1116 (row 6: heart rate + core)
+  hrNum: '%3.0f',                                                         // 1110
+  hrNone: '---',                                                          // 1110
+  coreNum: '%4.1f',                                                       // 1111
+  coreNone: '--.-',                                                       // 1111
+  scnNone: '1=OK 2=SOS',                                                  // 1125 (row 7, no scenario running)
+  fallCheck: ['FALL?%3d', 'Stay still if', 'you need help.', 'Button: cancel'],     // 1047-1050
+  fallCountdown: ['OK?%5d', 'Are you OK?', 'Press button', 'to cancel.'],         // 1052-1055
+  // 1057-1060: a detected fall (a 2-click SOS shows "SOS: 2 clicks" instead of "Help alert sent")
+  fallHelp: ['HELP!', 'Help alert sent', 'Press button', 'to clear.'],
+  // 834: banner after a click OKs an alarm (big row 0 + row 3), DISPLAY_FLASH_MS 3000
+  flashAck: ['ALARM OK', 'Alarm stopped'],
+  flashMs: 3000,
+  // 1116: the firmware appends " SIM" to the HR / core row when the values are simulated (DEMO_SIM_HR /
+  // DEMO_SIM_CORE); the film's core values are JOS-3 model values, so the band page shows that suffix
   simSuffix: ' SIM',
   rows: 8,
   rowChars: 16,
-  // fall_flow.h:84-89 (field timers, ms)
+  // fall_flow.h:87-91 (field timers, ms)
   checkMs: 15000,
   countdownMs: 30000,
   // fall_flow.cpp:9-11: countdown 200 ms beep every 1 s, help 600 ms every 3 s
@@ -284,10 +292,11 @@ export function standinHealthRows(curve, story, duration = 140) {
 /**
  * The hero's band OLED page at sim time t, rows as the firmware composes them (8 x 16 chars).
  * dev = band id (default story.hero.id). Returns {kind, rows[8], big, level, left, ack}:
- *   kind 'off' (no band: run 'noband' or no story), 'risk' (normal page), 'ack' (an OK was
- *   pressed < 2 s ago), 'fall' (FALL? check), 'ok' (OK? countdown), 'help' (HELP!).
- * rows[r] = '' for an empty OLED row, null for a row the film leaves out (rest run after the
- * hero leaves for the shade: no JOS-3 run with rest exists, so no core / PSI is shown).
+ *   kind 'off' (no band: run 'noband' or no story), 'risk' (normal page), 'ack' (the "ALARM OK"
+ *   banner for FW.flashMs after an OK press), 'fall' (FALL? check), 'ok' (OK? countdown), 'help' (HELP!).
+ * rows[r] = '' for an empty OLED row, null for a row the film leaves out: air (row 1), heat index
+ * (row 2) and skin (row 5) are not in the film's data, and the HR / core row (6) goes after the
+ * hero leaves for the shade in the rest run (no JOS-3 run with rest exists).
  */
 export function bandPage(story, healthRows, t, dev) {
   const rows = new Array(FW.rows).fill('');
@@ -307,21 +316,30 @@ export function bandPage(story, healthRows, t, dev) {
     rows[7] = head;
     return { kind: fl.stage === 'check' ? 'fall' : fl.stage === 'countdown' ? 'ok' : 'help', rows, big: true, level, left: fl.left, ack: null };
   }
-  rows[0] = head;
   const ack = ackState(story, t);
-  if (ack.clickable) rows[1] = FW.buttonOk;
-  const hideCore = story.run === 'rest' && story.rest && num(story.rest.t_go) && t >= story.rest.t_go;
-  if (hideCore) {
-    rows[2] = null; rows[3] = null; rows[4] = null;
-  } else {
-    // HR row (3) is not shown in the film: the JOS-3 fixture has gaps there
-    rows[3] = null;
-    const c = h && num(h[3]) ? Math.fround(h[3]) : NaN;   // the firmware keeps a float
-    rows[2] = row16(num(c) ? cfmt(FW.core, c, FW.simSuffix) : FW.coreNone);
-    const p = h && num(h[2]) ? cfmt(FW.psiNum, Math.fround(h[2])) : FW.psiNone;
-    rows[4] = row16(cfmt(FW.psi, p, ''));   // activity level unknown in the sim: "" (as actKnown_ false)
+  if (ack.pressAt != null && t >= ack.pressAt && t < ack.pressAt + FW.flashMs / 1000) {
+    // the click OKs the alarm: banner "ALARM OK" (big row 0) + "Alarm stopped" (row 3) for 3 s
+    rows[0] = row16(FW.flashAck[0]);
+    rows[3] = row16(FW.flashAck[1]);
+    rows[6] = '';           // demo line (demo off)
+    rows[7] = head;
+    return { kind: 'ack', rows, big: true, level, left: -1, ack };
   }
-  return { kind: ack.justPressed ? 'ack' : 'risk', rows, big: false, level, left: -1, ack };
+  rows[0] = head;
+  rows[1] = ack.clickable ? FW.buttonOk : null;   // else the air row: no air values in the film
+  rows[2] = null;                                 // heat index: not in the film's data
+  rows[3] = row16(cfmt(FW.act, FW.actNone));      // activity level unknown in the sim (actKnown_ false)
+  rows[5] = null;                                 // skin: not in the film's data
+  const hideCore = story.run === 'rest' && story.rest && num(story.rest.t_go) && t >= story.rest.t_go;
+  if (hideCore) rows[6] = null;
+  else {
+    const c = h && num(h[3]) ? Math.fround(h[3]) : NaN;   // the firmware keeps a float
+    const hr = h && num(h[4]) ? Math.fround(h[4]) : NaN;
+    rows[6] = row16(cfmt(FW.hrCore, num(hr) ? cfmt(FW.hrNum, hr) : FW.hrNone,
+      num(c) ? cfmt(FW.coreNum, c) : FW.coreNone, FW.simSuffix));
+  }
+  rows[7] = FW.scnNone;
+  return { kind: 'risk', rows, big: false, level, left: -1, ack };
 }
 
 /** hub banner at t: {on, stage, text} (HUB_TEXT, n counted like the band) */

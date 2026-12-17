@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SafeFlow judge view</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:12px 14px 0}
+.brand{display:flex;align-items:center;gap:10px;height:46px;padding:0 16px 0 11px;white-space:nowrap}
+.brand svg{width:28px;height:28px;filter:drop-shadow(0 0 10px rgba(255,90,31,.5))}
+.brand b{font-size:17px;font-weight:700;letter-spacing:-.03em}.brand span{color:var(--muted);font-size:13px;font-weight:500}
+.views{height:46px;display:flex;align-items:center;padding:0 6px}
+label.src{display:flex;align-items:center;gap:8px;height:46px;padding:0 6px 0 14px;color:var(--muted);font-size:13px;font-weight:600}
+select{height:34px;background:var(--s2);color:var(--text);border:0;border-radius:10px;padding:0 10px;font:inherit;font-weight:600;box-shadow:inset 0 0 0 1px var(--line)}
+.sp{flex:1}
+.pill{display:inline-flex;align-items:center;gap:8px;height:46px;padding:0 15px;font-size:13px;font-weight:600;white-space:nowrap}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--c,var(--off));box-shadow:0 0 10px var(--c,var(--off))}
+main{flex:1;position:relative}
+iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
+.hint{position:absolute;right:28px;bottom:28px;max-width:440px;padding:12px 14px;color:var(--muted);font-size:13px;line-height:1.5;display:none}
+.hint.show{display:block}.hint code{color:var(--text)}
+@media(max-width:1100px){.brand span{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="sf-glass brand"><svg viewBox="0 0 200 200" aria-hidden="true"><g transform="rotate(15 100 100)"><path d="M41.66 86A60 60 0 1 0 158.34 86" fill="none" stroke="#2FE0B5" stroke-width="27" stroke-linecap="round"/><circle cx="100" cy="82" r="29" fill="#FF5A1F"/></g></svg><b>SafeFlow</b><span>Judge view</span></div>
+  <div class="sf-glass views"><div class="sf-seg" role="group" aria-label="Display">
+    <button data-view="site" aria-pressed="true">Site lead</button>
+    <button data-view="3d" aria-pressed="false">3D site</button>
+    <button data-view="band" aria-pressed="false">Live band</button>
+    <button data-view="worker" aria-pressed="false">Worker app</button>
+  </div></div>
+  <label class="sf-glass src">Data
+    <select id="src">
+      <option value="mixed">Real band + simulated crew</option>
+      <option value="sim">Simulated only</option>
+      <option value="live">Real bands only</option>
+    </select>
+  </label>
+  <span class="sp"></span>
+  <span class="sf-glass pill" id="hubPill"><i></i><span>hub …</span></span>
+</header>
+<main>
+  <iframe id="frame" title="SafeFlow view"></iframe>
+  <div class="sf-glass hint" id="hint"></div>
+</main>
+<script>
+{
+  const q = new URLSearchParams(location.search);
+  // the hub: same origin when this page is served by hub.py at /judge/, else ?hub=
+  const hub = (q.get("hub") || (location.protocol.startsWith("http") ? location.origin : "http://127.0.0.1:8081")).replace(/\/+$/, "");
+  // 3D site: on the laptop (127.0.0.1 / localhost / file) the Sandbox server on 8765 (LIVE DATA works there);
+  // anywhere else (the public judge link) the static copy on Cloudflare's edge at /3d/ (proximity-3d/cloudflare):
+  // ~5 MB compressed, 1-2 s on the venue Wi-Fi instead of ~35 s through the tunnel, simulated crew only.
+  const onLaptop = location.protocol === "file:" || /^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname);
+  const view3d = q.get("view3d") || (onLaptop
+    ? "http://127.0.0.1:8765/dist/proxsim-3d.html?lead=1&hub=" + encodeURIComponent(hub)
+    : "/3d/proxsim-3d.html?lead=1");
+  const frame = document.getElementById("frame"), hint = document.getElementById("hint"), srcSel = document.getElementById("src");
+  const VIEWS = ["site", "3d", "band", "worker"];
+  let siteLead = null;  // the team's site-lead UI (views/site-lead.html) when it is in the folder
+
+  async function hasSiteLead() {
+    if (siteLead !== null) return siteLead;
+    try { const r = await fetch("views/site-lead.html", { cache: "no-store" }); siteLead = r.ok; }
+    catch (e) { siteLead = false; }
+    return siteLead;
+  }
+  function dataParams() {
+    const p = new URLSearchParams();
+    if (hub !== location.origin) p.set("hub", hub);
+    if (srcSel.value === "sim") p.set("live", "0");
+    if (srcSel.value === "live") p.set("sim", "0");
+    const s = p.toString();
+    return s ? "?" + s : "";
+  }
+  let showSeq = 0;  // the newest show() wins: a slow first site-lead check must not load over a tab picked later
+  async function show(view) {
+    const my = ++showSeq;
+    if (!VIEWS.includes(view)) view = "site";
+    for (const b of document.querySelectorAll(".sf-seg button")) b.setAttribute("aria-pressed", b.dataset.view === view);
+    hint.className = "sf-glass hint";
+    if (view === "3d") {
+      const about = onLaptop
+        ? "3D site = our proximity-3d sandbox. Start it with <code>hub\\run-wifi.ps1 -Sandbox</code> (port 8765), then press LIVE DATA in it. Other address: <code>?view3d=</code>."
+        : "3D site = a model of the construction site with a simulated crew. The real band is on the <b>Live band</b> tab.";
+      // wait-time note while the 3D page downloads (one 23 MB file, ~5 MB compressed)
+      const t0 = Date.now();
+      const wait = () => "<b>Loading the 3D site</b> (about 5 MB): usually 2-5 s, up to ~20 s on a slow phone link. " +
+        Math.round((Date.now() - t0) / 1000) + " s";
+      hint.innerHTML = wait();
+      hint.className = "sf-glass hint show";
+      const tick = setInterval(() => { if (my === showSeq) hint.innerHTML = wait(); else clearInterval(tick); }, 1000);
+      frame.addEventListener("load", () => {
+        clearInterval(tick);
+        if (my !== showSeq) return;
+        hint.innerHTML = about;
+        setTimeout(() => { if (my === showSeq) hint.className = "sf-glass hint"; }, 9000);
+      }, { once: true });
+      frame.src = view3d;
+    } else if (view === "band") frame.src = "views/live-band.html" + dataParams();
+    else if (view === "worker") frame.src = "views/worker-app.html" + dataParams();
+    else {
+      const lead = await hasSiteLead();
+      if (my !== showSeq) return;  // another tab was picked while we waited
+      frame.src = (lead ? "views/site-lead.html" : "views/site-2d.html") + dataParams();
+    }
+    if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
+  }
+  document.querySelector(".sf-seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.view); });
+  srcSel.addEventListener("change", () => show((location.hash || "#site").slice(1)));
+  addEventListener("hashchange", () => show((location.hash || "#site").slice(1)));
+  show(location.hash.slice(1));
+
+  // hub health pill
+  const pill = document.getElementById("hubPill");
+  async function ping() {
+    try {
+      const st = await (await fetch(hub + "/api/state", { cache: "no-store" })).json();
+      const devs = Object.entries(st.devices || {}).filter(([, d]) => d.role !== "robot");
+      const on = devs.filter(([, d]) => d.online).map(([k]) => k);
+      pill.style.setProperty("--c", on.length ? "var(--mint)" : "var(--amber)");
+      pill.lastChild.textContent = on.length ? "Live: " + on.join(", ") : devs.length ? "Band offline" : "Hub up, no band";
+    } catch (e) { pill.style.setProperty("--c", "var(--red)"); pill.lastChild.textContent = "Hub not reachable"; }
+  }
+  ping(); setInterval(ping, 3000);
+}
+</script>
+</body>
+</html>

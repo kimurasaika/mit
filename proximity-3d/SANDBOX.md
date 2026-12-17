@@ -502,6 +502,67 @@ the pre-computed scene's size options (DATA-SCHEMA.md, "Construction drive and h
 `tools/test_assist.py` and `tools/test_server.py` `SiteDriveHttpTest` (a FakeHub band walking,
 Fall (test) and the band's countdown -> help -> help_clear, realtime 2).
 
+## Site lead view (`?lead=1`, the judge page's 3D site tab)
+
+The construction site as the site lead sees it: safety status only, readable on a projector.
+Turn it on with `?lead=1` (the judge page's "3D site" tab loads
+`dist/proxsim-3d.html?lead=1&hub=...`), with the **Site lead view** toolbar button or with key
+**L**; **Developer view** (or L) goes back to the full sandbox. Code: `src/lead/` (`status.js` =
+the pure status mapping, `lead.js` = the mode, `css.js` = its styles, `inter.js` = the embedded
+Inter font, no CDN). Construction scene only; a presentation (`?present=1` / `story`) or compare
+mode turns it off while it runs. Load time: with `?lead=1` the warm-up cover reads "SafeFlow · 3D
+site" and only warms the site itself (a few frames), not the presentation shots (about 5 s
+faster; `?warm=full` or `?present=` keep the full preroll).
+
+- **Decluttered:** the top-left event card, the machine card, the UWB site-map panel, the
+  toolbar, the timeline, the sandbox panel, the debug labels (arm ids, anchors, ranges) and the
+  developer layers (site map, pulses, paths, estimates, range rings) are hidden. The camera is a
+  3/4 whole-site view, centred in the space the panels leave. The LIVE DATA / SIMULATION bar
+  stays (top right) but compact: its drive sentence, raw error details, disclaimer line and the
+  "Change hub URL" / "Advanced (What if…)" links are hidden (the footer and the live drive card
+  keep the honesty lines; the error card keeps its own Change hub URL button). The live drive
+  card shrinks to speed, fall line and Fall (test) / Stop.
+- **Status ring per worker** (ground ring + pin): OK mint `#2FE0B5`, Needs a break amber
+  `#FF8A1F`, Fell down red `#FF3B4E` (pulses), Close call white `#E8EAEE`. Mapping (the
+  `status.js` header): fell = fallen / falling or the help walk's fallen worker; break = band
+  risk warning or danger (caution stays OK); close = a machine is at SLOW / STOP for this worker;
+  priority fell > break > close > OK. Activity: down; walking (speed at least 0.35 m/s, also a
+  helper walking to help); resting (in the workers' camp and not camp crew, or health state
+  rest / break); else working. Zone = the site zones (camp shown as "Rest area (camp)"; outside
+  every zone = "Open site").
+- **Summary strip** (top left): On site / OK / Need a break / Fell down / Close calls, plus a
+  headline with the worst thing on site now; the rest of the headline comes from the same counts
+  as the tiles ("Worker 26 needs a break now · 14 OK · 1 close call"). A tile click filters by
+  that status; the On site tile clears every filter.
+- **Filters** (right column, under the mode bar): Status, Activity, Zone chips with counts, then
+  the machines (SLOW / STOP and for whom). The column shrinks when the mode bar grows (waiting /
+  replay cards): the machine list scrolls first (a fade at its foot). **Whole site** and
+  **Developer view** sit at the bottom right, always on screen. Filtered-out workers dim (faint
+  grey ring, small grey pin, see-through body); they never vanish. Clear resets.
+- **Hover** a worker (body, pin or ring) for a card: name, role, status, activity, zone and the
+  nearest machine: "Crane CR1 (STOP, 10 m)" when that machine slows / stops for this worker,
+  else distance only ("Crane CR1, 17 m"). **Click** pins the card and follows the worker: the
+  card docks under the summary strip with a dashed leader line to the worker, and the HUD labels
+  (help walk, machine tags) keep off it. **Esc**, the card's x, a click on empty ground or a
+  camera change (keys 1-7) lets go; **Whole site** returns to the overview.
+- **Live data:** the band's worker (the crew's arm-09) is marked "live band" and takes the band's
+  number on the team's site lead (`status.js` `BAND_WORKER`, the same table as
+  `judge-view/team-bridge.js` `ALIAS`: arm-fab0 = **Worker 26**) in the card, the source chip,
+  the headline and the help labels; a band without an alias keeps the crew name. Its status
+  comes from the band (risk, fall), position stays simulated. The drive's follow camera becomes a
+  pinned follow that lasts only while the screen is LIVE: Stop (REPLAY) or SIMULATION lets go
+  and the camera goes back to the whole site. Help labels name the crew "Worker N". In
+  SIMULATION with the local server up, the source chip says "Simulated crew · press LIVE DATA for
+  the real band".
+- **Privacy:** no body data (core, heart rate, skin, WBGT) anywhere in this view; that stays on
+  the worker's own phone. Simulated data is labelled ("Simulated crew", the card footers) and the
+  footer "Simulation only. Not safety-certified." stays.
+- Page API: `__px.lead.on(v)`, `info()`, `pick(x, y)`, `pin(j)`, `unpin()`, `filter({status,
+  activity, zone})`; `info()` also gives `byDrive` (the pin came from the live drive) and `screen`.
+  Tested in `tools/test_lead.mjs` (status mapping on the 60 s run, headline vs tiles, the band's
+  name, + the page at 1536x864 and 1280x720: docked pinned card, drive pin release, a tall mode
+  bar, On site clears every filter).
+
 ## Trees and anchor poles
 
 - **Trees**: every near tree inside the bounds is draggable (`tree-<k>` = `env.treeList[k]`, the

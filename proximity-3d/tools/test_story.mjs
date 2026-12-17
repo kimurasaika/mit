@@ -5,8 +5,8 @@
 //
 // OVERLAYS section (src/story/overlay_model.js, overlays.js, overlays_css.js, actors_story.js):
 //   1 every pure model function on inline fixtures (the planned numbers of BUILD-SPEC 2.1)
-//   2 firmware texts byte-equal to armband-system/firmware (armband_app.cpp 974-976 / 991-1060,
-//     fall_flow.h 84-89, fall_flow.cpp leftS, config.h VIB_* / ACK_CLICK_WINDOW_MS) and the hub
+//   2 firmware texts byte-equal to armband-system/firmware (armband_app.cpp 995-998 / 1014-1104,
+//     fall_flow.h 87-91, fall_flow.cpp leftS, config.h VIB_* / ACK_CLICK_WINDOW_MS) and the hub
 //     banner texts equal to armband-system/hub/web/app.js:20-22 (the FALL_TEXT functions are
 //     evaluated from the source); cfmt() cross-checked against Python's C-style % formatting
 //   3 k = 5 suppression (kSuppress) against data/story/story_shifts.js cells when present
@@ -106,7 +106,9 @@ await test('cfmt == Python C-style % formatting (same values, float32 inputs)', 
   const cases = [['%-8.8s %7s', ['arm-10', 'WARNING']], ['%-8.8s %7s', ['arm-10', 'OK']], ['%-8.8s %7s', ['a-very-long-id', 'DANGER']],
     ...[0, 1, 9, 10, 15, 99, 100].map((n) => ['FALL?%3d', [n]]), ...[0, 1, 9, 30, 12345, 123456].map((n) => ['OK?%5d', [n]]),
     ...vals.map((v) => ['Core %5.2f C%s', [Math.fround(v), '']]), ...vals.map((v) => ['%4.1f', [Math.fround(v)]]),
-    ['PSI%s %s', [' 3.8', '']], ['PSI%s %s', [' ---', 'moderate']]];
+    ['PSI%s %s', [' 3.8', '']], ['PSI%s %s', [' ---', 'moderate']],
+    ...[0, 61, 99.5, 104, 180].map((v) => ['%3.0f', [Math.fround(v)]]), ['Act %-8s', ['--']], ['Act %-8s', ['moderate']],
+    ['HR %s C%s%s', ['---', '38.0', ' SIM']], ['HR %s C%s%s', ['104', '--.-', '']]];
   const py = 'import json,sys\nc=json.load(sys.stdin)\nprint(json.dumps([f % tuple(a) for f, a in c]))';
   const r = spawnSync('python', ['-B', '-c', py], { input: JSON.stringify(cases), encoding: 'utf8' });
   if (r.error || r.status !== 0) { console.log('        (python not available: ' + ((r.error && r.error.message) || r.stderr) + ')'); return 'skip'; }
@@ -121,39 +123,49 @@ const lines = (f) => readFileSync(path.join(ARM, f), 'utf8').split(/\r?\n/);
 /** 1-based line numbers where a C string literal "s" occurs */
 const litLines = (L, s) => L.map((l, i) => (l.includes(JSON.stringify(s)) ? i + 1 : 0)).filter(Boolean);
 
-await test('FW: risk words armband_app.cpp:974-976 and the page formats in composePage (991-1060)', () => {
+await test('FW: risk words armband_app.cpp:1010-1013 and the page formats in composePage (1029-1126)', () => {
   if (!armOk) return 'skip';
   const L = lines('firmware/lib/core/armband_app.cpp');
-  assert.match(L[973], /case Risk::Caution: return "CAUTION";/);
-  assert.match(L[974], /case Risk::Warning: return "WARNING";/);
-  assert.match(L[975], /case Risk::Danger: return "DANGER";/);
-  assert.match(L[976], /default: return "OK";/);
+  assert.match(L[1009], /case Risk::Caution: return "CAUTION";/);
+  assert.match(L[1010], /case Risk::Warning: return "WARNING";/);
+  assert.match(L[1011], /case Risk::Danger: return "DANGER";/);
+  assert.match(L[1012], /default: return "OK";/);
   assert.deepEqual(M.FW.risk, { caution: 'CAUTION', warning: 'WARNING', danger: 'DANGER' });
   assert.equal(M.FW.riskDefault, 'OK');
   const start = L.findIndex((l) => l.startsWith('void ArmbandApp::composePage('));
   let end = start; while (end < L.length && L[end] !== '}') end++;
-  assert.ok(start + 1 >= 991 && start + 1 <= 995, `composePage starts at ${start + 1}, cited 991`);
-  // every page format literal lies in the cited lines 991-1060 (the function runs on to ${end + 1})
-  const inPage = (s, lo = 991, hi = Math.min(1060, end + 1)) => {
+  assert.ok(start + 1 >= 1029 && start + 1 <= 1033, `composePage starts at ${start + 1}, cited 1029`);
+  // every page format literal lies in the cited lines 1029-1126 (the function runs on to ${end + 1})
+  const inPage = (s, lo = 1029, hi = Math.min(1126, end + 1)) => {
     const at = litLines(L, s).filter((n) => n >= lo && n <= hi);
     assert.ok(at.length, `"${s}" not in armband_app.cpp ${lo}-${hi}`);
-    return at[0];
+    return at;
   };
-  assert.equal(inPage(M.FW.head), 999);
-  inPage(M.FW.buttonOk); inPage(M.FW.core); inPage(M.FW.coreNone); inPage(M.FW.psi); inPage(M.FW.psiNum); inPage(M.FW.psiNone);
-  for (const s of [...M.FW.fallCheck, ...M.FW.fallCountdown, ...M.FW.fallHelp]) inPage(s, 1010, 1023);
-  // the row order on the page: big row 0, then rows 2, 3, 4
-  for (const [L0, idx] of [[M.FW.fallCheck, 1010], [M.FW.fallCountdown, 1015], [M.FW.fallHelp, 1020]]) {
-    L0.forEach((s, k) => assert.equal(inPage(s, 1010, 1023), idx + k, `"${s}" line`));
+  assert.equal(inPage(M.FW.head)[0], 1035);
+  assert.ok(inPage(M.FW.buttonOk).includes(1084), '"Button: OK" row 1 at 1084');
+  assert.ok(inPage(M.FW.act).includes(1093), '"Act %-8s" row 3 at 1093');
+  assert.ok(inPage(M.FW.actNone).includes(1093));
+  assert.ok(inPage(M.FW.hrCore).includes(1116), '"HR %s C%s%s" row 6 at 1116');
+  assert.ok(inPage(M.FW.hrNum).includes(1110) && inPage(M.FW.hrNone).includes(1110));
+  assert.ok(inPage(M.FW.coreNum).includes(1111) && inPage(M.FW.coreNone).includes(1111));
+  assert.ok(inPage(M.FW.scnNone).includes(1125), '"1=OK 2=SOS" row 7 at 1125');
+  assert.match(L[1115], /rowf\(page_\[6\], "HR %s C%s%s", hrs, cs, \(sim & \(DEMO_SIM_HR \| DEMO_SIM_CORE\)\) \? " SIM" : ""\);/);
+  // the row order on the fall pages: big row 0, then rows 2, 3, 4 ("Press button" is on two pages)
+  for (const [L0, idx] of [[M.FW.fallCheck, 1047], [M.FW.fallCountdown, 1052], [M.FW.fallHelp, 1057]]) {
+    L0.forEach((s, k) => assert.ok(inPage(s, 1047, 1060).includes(idx + k), `"${s}" not at line ${idx + k}`));
   }
-  assert.match(L.slice(963, 970).join('\n'), /vsnprintf\(dst, 17, fmt, ap\)/);   // 16 characters per row
+  // banner after a click OKs an alarm (onButtonClick: flash) and its time on screen
+  assert.match(L[833], /flash\(now, "ALARM OK", "Alarm stopped"\);/);
+  assert.deepEqual(M.FW.flashAck, ['ALARM OK', 'Alarm stopped']);
+  assert.match(L.slice(10, 13).join('\n'), new RegExp(`#define DISPLAY_FLASH_MS ${M.FW.flashMs}UL`));
+  assert.match(L.slice(1001, 1008).join('\n'), /vsnprintf\(dst, 17, fmt, ap\)/);   // 16 characters per row
 });
 
-await test('FW: timers fall_flow.h:84-89, leftS rounding, help beep period, Button: OK window (config.h)', () => {
+await test('FW: timers fall_flow.h:87-91, leftS rounding, help beep period, Button: OK window (config.h)', () => {
   if (!armOk) return 'skip';
   const H = lines('firmware/lib/core/fall_flow.h');
-  assert.match(H.slice(83, 89).join('\n'), /#define FALL_FLOW_CHECK_MS 15000UL/);
-  assert.match(H.slice(83, 89).join('\n'), /#define FALL_FLOW_COUNTDOWN_MS 30000UL/);
+  assert.match(H.slice(86, 92).join('\n'), /#define FALL_FLOW_CHECK_MS 15000UL/);
+  assert.match(H.slice(86, 92).join('\n'), /#define FALL_FLOW_COUNTDOWN_MS 30000UL/);
   assert.equal(M.FW.checkMs, 15000);
   assert.equal(M.FW.countdownMs, 30000);
   const C = readFileSync(path.join(ARM, 'firmware/lib/core/fall_flow.cpp'), 'utf8');
@@ -200,40 +212,43 @@ await test('HUB: banner texts equal hub/web/app.js:20-22 (FALL_TEXT evaluated fr
 
 // ------------------------------------------------------------------------- 1. model functions
 
-await test('bandPage: heat pages, Button: OK until the ok_press, ack', () => {
+await test('bandPage: heat pages, Button: OK until the ok_press, ALARM OK banner', () => {
   let p = M.bandPage(FALL, ROWS, 25.5);
   assert.equal(p.kind, 'risk');
-  // the core value is a JOS-3 model value: the firmware's own " SIM" suffix (DEMO_SIM_CORE, 16 chars)
-  assert.deepEqual(p.rows, ['arm-10   WARNING', 'Button: OK', 'Core 37.95 C SIM', null, 'PSI 3.8 ', '', '', '']);
-  assert.equal(p.rows[2].length, 16);
-  p = M.bandPage(FALL, ROWS, 26.5);
+  // normal page (composePage): air / heat index / skin are not in the film's data (null); HR / core
+  // row 6 carries the firmware's own " SIM" suffix (the core is a JOS-3 model value, DEMO_SIM_CORE)
+  assert.deepEqual(p.rows, ['arm-10   WARNING', 'Button: OK', null, 'Act --      ', '', null, 'HR --- C38.0 SIM', '1=OK 2=SOS']);
+  assert.equal(p.rows[6].length, 16);
+  p = M.bandPage(FALL, ROWS, 26.5);   // the click: "ALARM OK" banner (big row 0) for DISPLAY_FLASH_MS 3 s
   assert.equal(p.kind, 'ack');
-  assert.equal(p.rows[1], '');
-  p = M.bandPage(FALL, ROWS, 28.6);
+  assert.equal(p.big, true);
+  assert.deepEqual(p.rows, ['ALARM OK', '', '', 'Alarm stopped', '', '', '', 'arm-10   WARNING']);
+  assert.equal(M.bandPage(FALL, ROWS, 29.49).kind, 'ack');
+  p = M.bandPage(FALL, ROWS, 29.5);
   assert.equal(p.kind, 'risk');
-  assert.equal(p.rows[1], '');
+  assert.equal(p.rows[1], null);
   p = M.bandPage(FALL, ROWS, 61.5);
   assert.equal(p.rows[0], 'arm-10    DANGER');
   assert.equal(p.rows[1], 'Button: OK');
-  assert.equal(p.rows[2], 'Core 38.57 C SIM');
-  assert.equal(p.rows[4], 'PSI 6.0 ');
+  assert.equal(p.rows[6], 'HR --- C38.6 SIM');
   assert.equal(M.bandPage(FALL, ROWS, 62).kind, 'ack');
+  assert.equal(M.bandPage(FALL, ROWS, 62).rows[7], 'arm-10    DANGER');
   p = M.bandPage(FALL, ROWS, 10);
   assert.equal(p.rows[0], 'arm-10   CAUTION');
-  assert.equal(p.rows[1], '');
+  assert.equal(p.rows[1], null);
+  assert.equal(p.rows[6], 'HR 100 C37.0 SIM');   // HR from the fixture row (100 bpm)
   assert.equal(M.bandPage(FALL, ROWS, 0).rows[0], 'arm-10        OK');   // unknown -> riskUpper default
   for (const r of p.rows) if (r != null) assert.ok(r.length <= 16);
   // rest run: no press -> "Button: OK" for the firmware window (4.1 s warning, 5.55 s danger)
   assert.equal(M.bandPage(REST, ROWS, 29.5).rows[1], 'Button: OK');
-  assert.equal(M.bandPage(REST, ROWS, 29.7).rows[1], '');
+  assert.equal(M.bandPage(REST, ROWS, 29.7).rows[1], null);
   assert.equal(M.bandPage(REST, ROWS, 66.5).rows[1], 'Button: OK');
-  assert.equal(M.bandPage(REST, ROWS, 66.6).rows[1], '');
-  // after he leaves for the shade no core / PSI is shown (no JOS-3 run with rest)
+  assert.equal(M.bandPage(REST, ROWS, 66.6).rows[1], null);
+  // after he leaves for the shade no HR / core is shown (no JOS-3 run with rest)
   p = M.bandPage(REST, ROWS, 62);
   assert.equal(p.rows[0], 'arm-10    DANGER');
-  assert.equal(p.rows[2], null);
-  assert.equal(p.rows[4], null);
-  assert.equal(M.bandPage(REST, ROWS, 61.9).rows[2], 'Core 38.57 C SIM');
+  assert.equal(p.rows[6], null);
+  assert.equal(M.bandPage(REST, ROWS, 61.9).rows[6], 'HR --- C38.6 SIM');
   // no band
   assert.equal(M.bandPage(NOBAND, ROWS, 30).kind, 'off');
   assert.equal(M.bandPage(null, ROWS, 30).kind, 'off');
@@ -254,7 +269,7 @@ await test('bandPage: fall flow FALL? 15 s -> OK? 30 s -> HELP! (firmware rows, 
   assert.equal(M.bandPage(FALL, ROWS, 115.49).rows[0], 'OK?    1');
   p = M.bandPage(FALL, ROWS, 115.5);
   assert.equal(p.kind, 'help');
-  assert.deepEqual(p.rows.slice(0, 5), ['HELP!', '', 'Help alert sent', 'Hold button 3 s', 'to clear.']);
+  assert.deepEqual(p.rows.slice(0, 5), ['HELP!', '', 'Help alert sent', 'Press button', 'to clear.']);
   assert.equal(M.bandPage(FALL, ROWS, 200).kind, 'help');
   assert.equal(M.bandPage(FALL, ROWS, 70.4).kind, 'risk');
   assert.deepEqual(M.bandPage(FALL, ROWS, 99.9), M.bandPage(FALL, ROWS, 99.9));   // pure
@@ -446,7 +461,7 @@ await test('jos3Series / spSeries / standinHealthRows on data/jos3_curve.js', ()
   assert.equal(M.rowAt(rr, 90)[5], 'resting');
   assert.equal(M.rowAt(rr, 90)[1], 'danger');
   assert.equal(M.rowAt(rr, 90)[3], M.rowAt(rr, 61)[3]);
-  assert.equal(M.bandPage(FALL, rows, 25.5).rows[2], 'Core 37.95 C SIM');
+  assert.equal(M.bandPage(FALL, rows, 25.5).rows[6], 'HR --- C38.0 SIM');   // float32(37.95) = 37.9500008 -> %4.1f 38.0
 });
 
 await test('mapCount / crewBars on data/construction_site.js (R1: 550 m² at 60 s; 246 / 419 / 550)', () => {
@@ -565,7 +580,7 @@ await test('data/story runs: band pages, hub texts, helpers, rest on the real ex
   const r = W.story_rest, rs = r.meta.story;
   assert.ok(rs.rest && rs.fall_at == null);
   assert.equal(M.restChip(rs, rs.rest.t_arrive).text, 'resting in shade (pose not modelled)');
-  assert.equal(M.bandPage(rs, r.health.workers[M.heroIndex(rs, r.meta)], rs.rest.t_go).rows[2], null);
+  assert.equal(M.bandPage(rs, r.health.workers[M.heroIndex(rs, r.meta)], rs.rest.t_go).rows[6], null);
   if (VERBOSE) console.log(`        first helper there ${M.helpAnswer(fs).text}`);
 });
 

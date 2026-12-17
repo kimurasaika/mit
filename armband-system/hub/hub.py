@@ -30,6 +30,15 @@ WEB_DIR = os.path.join(HERE, "web")
 DEFAULT_DB = os.path.join(HERE, "data", "safedor.db")
 FIRMWARE_DIR = os.path.normpath(os.path.join(HERE, "..", "firmware"))
 DEFAULT_SIM_EXE = os.path.join(FIRMWARE_DIR, ".pio", "build", "native", "program.exe")
+# Judge view (../../judge-view): served read-only under /judge/ so its pages reach /api/* on the same origin;
+# /p3d/ = the proximity-3d app (three.js + the worker models) that the judge view's 3D worker imports.
+JUDGE_DIR = os.path.normpath(os.path.join(HERE, "..", "..", "judge-view"))
+P3D_DIR = os.path.normpath(os.path.join(HERE, "..", "..", "proximity-3d"))
+STATIC_ROOTS = (("/judge/", JUDGE_DIR), ("/p3d/", P3D_DIR))
+JUDGE_TYPES = {".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8",
+               ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
+               ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+               ".webp": "image/webp", ".glb": "model/gltf-binary", ".md": "text/plain; charset=utf-8"}
 PIO_EXE = r"C:\Users\User\.platformio\penv\Scripts\pio.exe"
 
 TOPIC_ROOT = "safedor/v1"
@@ -820,7 +829,7 @@ class Hub:
         self.routes = {}    # dev -> source that can reach it
         self.sources = []
         self.counts = {"lines": 0, "ok": 0, "bad": 0, "log": 0, "bad_version": 0, "nonfinite": 0, "cmds": 0,
-                       "cmd_fail": 0, "cmd_rejected": 0, "dup_events": 0}
+                       "cmd_fail": 0, "cmd_rejected": 0, "dup_events": 0, "imu": 0}
         self.ev_seen = {}   # dev -> recent (seq, ev, ts) of events, to drop re-sent copies (see _ingest)
         self.newest_t = None
         self.newest_rx = None
@@ -957,6 +966,9 @@ class Hub:
             normalize(msg)
             typ = msg.get("type") or hint_type
             dev = msg.get("dev") or hint_dev
+            if typ == "imu":  # raw accelerometer batches for task-lab/ (cmd "imu"): not the hub's, not bad
+                self.counts["imu"] += 1
+                return
             if typ not in ("telemetry", "event", "status") or not isinstance(dev, str) or not dev:
                 self._bad(line)
                 return
@@ -1975,6 +1987,7 @@ def make_handler(hub):
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            self._cors()
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.end_headers()
@@ -1983,10 +1996,42 @@ def make_handler(hub):
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass
 
+        def _cors(self):
+            # --cors: let a dashboard on another origin (a teammate's page, file://) read /api/* and post /api/cmd.
+            if hub.args.cors:
+                self.send_header("Access-Control-Allow-Origin", "*")
+
+        def do_OPTIONS(self):  # CORS preflight for POST /api/cmd with a JSON body
+            if not hub.args.cors:
+                return self._send(404, {"ok": False, "error": "not found"})
+            self.send_response(204)
+            self._cors()
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Max-Age", "600")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def _static(self, prefix, root, path):
+            """GET <prefix><file> from root (STATIC_ROOTS): known file types only, never outside the folder."""
+            rel = path[len(prefix):] or "index.html"
+            full = os.path.normpath(os.path.join(root, *rel.split("/")))
+            ctype = JUDGE_TYPES.get(os.path.splitext(full)[1].lower())
+            if (ctype is None or os.path.commonpath([full, root]) != root
+                    or not os.path.isfile(full)):
+                return self._send(404, {"ok": False, "error": "not found"})
+            with open(full, "rb") as f:
+                return self._send(200, f.read(), ctype)
+
         def do_GET(self):
             u = urlparse(self.path)
             q = {k: v[-1] for k, v in parse_qs(u.query).items()}
             try:
+                if u.path == "/judge":
+                    return self._send(302, b"", "text/plain", {"Location": "/judge/"})
+                for prefix, root in STATIC_ROOTS:
+                    if u.path.startswith(prefix):
+                        return self._static(prefix, root, u.path)
                 if u.path in STATIC:
                     fname, ctype = STATIC[u.path]
                     with open(os.path.join(WEB_DIR, fname), "rb") as f:
@@ -2117,6 +2162,7 @@ def make_handler(hub):
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Accel-Buffering", "no")
+            self._cors()
             self.end_headers()
             q = hub.subscribe()
             try:
@@ -2179,6 +2225,9 @@ def parse_args(argv=None):
     p.add_argument("--db", default=DEFAULT_DB, help="SQLite file (default hub/data/safedor.db)")
     p.add_argument("--port", type=int, default=8080)
     p.add_argument("--bind", default="127.0.0.1", help="0.0.0.0 = reachable from phones / other laptops")
+    p.add_argument("--cors", action="store_true",
+                   help="send Access-Control-Allow-Origin: * so a dashboard on another origin (or file://) can use "
+                        "/api/*; any web page open on this PC can then read the data and send commands")
     p.add_argument("--env-period-s", type=float, default=ENV_PERIOD_MS_DEFAULT / 1000.0,
                    help="site env to armbands at most this often (device time)")
     p.add_argument("--open", action="store_true", help="open the dashboard in the browser")

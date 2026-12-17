@@ -268,9 +268,9 @@ export class StoryOverlays {
       rows.push(page.big && r === 0 ? `<div class="r big"><span>${M.esc(txt)}</span></div>` : `<div class="r">${M.esc(txt)}</div>`);
     }
     const ack = page.kind === 'ack' ? '<div class="sov-ack">OK pressed: the alarm stops.</div>' : '';
-    // the core / PSI values are JOS-3 model values (the firmware marks them " SIM" itself)
-    const coreShown = !page.big && page.rows[2] != null;
-    const noCore = !page.big && page.rows[2] == null ? '<div class="sov-ft">core not shown: no JOS-3 run with rest</div>' : '';
+    // the core value (HR / core row 6) is a JOS-3 model value (the firmware marks it " SIM" itself)
+    const coreShown = !page.big && page.rows[6] != null;
+    const noCore = !page.big && page.rows[6] == null ? '<div class="sov-ft">core not shown: no JOS-3 run with rest</div>' : '';
     this._html(it, `<div class="sov-panel sov-band" data-level="${M.esc(page.level || '')}" data-kind="${page.kind}">`
       + `<div class="sov-hd"><span><i class="sov-led"></i>${M.esc(dev)} · band screen</span><span>${M.tagChip('FW')}${coreShown ? M.tagChip('MODEL') : ''}</span></div>`
       + `<div class="sov-oled">${rows.join('')}</div>${ack}${noCore}<div class="sov-ft">OLED text as the firmware writes it</div></div>`);

@@ -23,6 +23,8 @@
 // machine names and task chips, timeline pins "{Kind} stops: {role} {r} m away". A construction
 // drive (frames[k].assist, sandbox/assist.js) labels the helpers "arm-07 coming to help · 12 m ·
 // 8 s" / "arm-07 with you" and the fallen worker "FALL: 2 coming" / "HELP: arm-07 with you".
+// Site-lead view (hud.setLead, src/lead/lead.js): the dev cards, site map and worker / anchor /
+// range labels are off; zone labels, machine tags and the help-walk labels ("Worker 7 ...") stay.
 
 import * as THREE from '../vendor/three.module.min.js';
 import { CMDS, RISKS } from './timeline.js';
@@ -444,6 +446,7 @@ export class Hud {
     const bottom = el('div', 'hud-bottom'); r.appendChild(bottom);
     this.bottomEl = bottom;
     const tb = el('div', 'panel toolbar'); bottom.appendChild(tb);
+    this.toolbarEl = tb;                 // lead/lead.js adds its "Site lead view" button here
     this.btnMenu = el('button', 'primary', 'Scenarios ▾'); tb.appendChild(this.btnMenu);
     this.btnPresent = el('button', '', '▶ Presentation'); tb.appendChild(this.btnPresent);
     this.btnCompare = el('button', '', 'Compare heat'); tb.appendChild(this.btnCompare);
@@ -629,8 +632,14 @@ export class Hud {
   setMapBig(on) { this.mapBig = !!on; this._applyMapBig(); }
   /** truth overlay on the site map (key T): the simulator's ground truth, labelled as such */
   setTruth(on) { this.truth = !!on; this.chipTruth.classList.toggle('on', this.truth); }
-  /** true while the big site map is on screen */
-  get mapBigOn() { return !!(this.sitePanel && this.mapBig); }
+  /** true while the big site map is on screen (never in the site-lead view) */
+  get mapBigOn() { return !!(this.sitePanel && this.mapBig && !this.lead); }
+  /**
+   * site-lead view (lead/lead.js): the developer panels step aside (CSS body.px-lead), the big map
+   * stays off (the user's choice is kept for the developer view), and the 3D labels keep only the
+   * machine tags, the zone names and the help-walk story (no worker badges, anchors or ranges).
+   */
+  setLead(on) { this.lead = !!on; this.root.classList.toggle('lead', this.lead); this._applyMapBig(); this.labels.clear(); }
   _applyMapBig() {
     const big = this.mapBigOn;
     this.root.classList.toggle('map-big', big);
@@ -834,7 +843,8 @@ export class Hud {
         updateMachine(C.P, v.state.vehicles[0], v.timeline, v.timeline.meta.safety !== false);
         this._healthMini(C.H, v.state.workers[0], v.timeline);
       });
-    } else {
+    } else if (!this.lead) {
+      // (site-lead view: these panels are hidden and the health card's body data is not drawn at all)
       if (this.fleet) s.vehicles.forEach((v, i) => updateFleetRow(this.fleet.rows[i], v, m.safety !== false));
       else s.vehicles.forEach((v, i) => this.machines[i] && updateMachine(this.machines[i], v, tl, m.safety !== false));
       this._healthCard(s, tl, main);
@@ -844,7 +854,9 @@ export class Hud {
     }
     // labels
     this.labels.begin();
-    this.labels.maxY = bt.top - 6;
+    // site-lead view: no toolbar; the labels stop above the footer line
+    const foot = this.lead ? document.getElementById('px-footer') : null;
+    this.labels.maxY = this.lead ? (foot ? foot.getBoundingClientRect().top : window.innerHeight) - 6 : bt.top - 6;
     // labels keep off every visible HUD panel (cards, machine panels, map / chart stack)
     const av = [];
     const addR = (e) => { if (!e) return; const b = e.getBoundingClientRect(); if (b.width > 0 && b.height > 0) av.push(b); };
@@ -855,6 +867,7 @@ export class Hud {
     if (this.compareViews) for (const c of this.cmpStrip.querySelectorAll('.panel')) addR(c);
     // panels from outside the HUD (the sandbox's LIVE DRIVE card): () -> elements, hidden ones skip
     if (this.extraAvoid) for (const e of this.extraAvoid() || []) addR(e);
+    if (this.lead && this.leadAvoid) for (const e of this.leadAvoid() || []) addR(e);
     this.labels.avoid = av;
     if (this.toggles.labels && !this.root.classList.contains('hidden')) for (const v of views) this._labels(v);
     this.labels.end();
@@ -1012,14 +1025,18 @@ export class Hud {
       if (w.fallen) pos.y = Math.max(0.9, pos.y * 0.45);
       if (as) {
         const h = as.helpers.find((q) => q.j === j);
-        const ht = h ? helperLabel(h) : null;
+        // site-lead view: crew names as on the hover card ("Worker 7", not "arm-07")
+        // (lead.js leadName: the live band's row has the band's team number, e.g. "Worker 26")
+        const nm = (t) => (t && this.lead ? t.replace(/\barm-0*(\d+)\b/g, (id, n) => (this.leadName && this.leadName(id)) || 'Worker ' + n) : t);
+        const ht = h ? nm(helperLabel(h)) : null;
         // 600 m: like the machine tags, readable from the orbit / top views too
         if (ht) { this.labels.put(prefix + 'w' + j, 'badge assist', `<b>${esc(ht)}</b>`, pos, camera, rect, 600, 4, 'side'); return; }
         // the fallen worker's label goes before the helpers' (prio 4.5; they move beside or above
         // it) and is lifted above the toolbar when the body lies behind it (close cameras)
-        const ft = j === as.to ? fallenLabel(as, assistRadius(m)) : null;
+        const ft = j === as.to ? nm(fallenLabel(as, assistRadius(m))) : null;
         if (ft) { this.labels.put(prefix + 'w' + j, 'badge danger alert', `<b>${esc(ft)}</b>`, pos, camera, rect, 600, 4.5, 'side', true); return; }
       }
+      if (this.lead) return;               // site-lead view: the status rings and the hover card say it
       const near = camera.position.distanceTo(pos) < 55 || w.alert;
       const r = rows ? rows.w.get(j) : null;
       const inCamp = sd && sd.inPrivacy(w.x, w.y);
@@ -1046,6 +1063,7 @@ export class Hud {
       // 600 m: the top view with the big map (whole site in the left half) films from ~300 m
       this.labels.put(prefix + 'v' + i, 'vtag ' + (m.safety === false ? 'OFF' : cmd), `${esc(name)} · ${esc(state)}${chip ? `<small class="task">${esc(chip)}</small>` : ''}`, v3.set(v.x, h, -v.y), camera, rect, 600, 5);
     });
+    if (this.lead) { this._zoneLabels(view, v3); return; }
     const keep = new Set(s.vehicles.map((v, i) => (v.worst >= 0 ? v.worst + ':' + i : '')).filter(Boolean));
     if (fx) for (const L of fx.rangeLabels) {
       if (L.kind === 'ghost') continue;
@@ -1077,8 +1095,13 @@ export class Hud {
       const lh = aHosts[l.id] && aHosts[l.id].h ? aHosts[l.id].h + 0.5 : 3.4;
       this.labels.put(prefix + 'a' + l.id, 'alabel ' + st, esc(txt), v3.set(l.x, lh, -l.y), camera, rect, 260, l.known ? 1.5 : 2, true);
     });
-    // zone labels (orbit / top only)
-    const site = (m.scenario_meta || {}).site;
+    this._zoneLabels(view, v3);
+  }
+
+  /** zone labels (orbit / top only) */
+  _zoneLabels(view, v3) {
+    const { timeline: tl, camera, rect, prefix = '' } = view;
+    const site = (tl.meta.scenario_meta || {}).site;
     if (site && (this._camMode === 'orbit' || this._camMode === 'top')) {
       for (const z of site.zones || []) {
         if (!z.rect || !z.label) continue;

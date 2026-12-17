@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SafeFlow site lead (built-in)</title>
+<link rel="stylesheet" href="../theme.css">
+<style>
+:root{--panel:#111216;--ink:var(--text);--mute:var(--muted);--ok:var(--mint);--brk:var(--rest);--fell:var(--red);--cc:#E8EAEE}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.4;display:grid;grid-template-columns:minmax(0,1fr) 340px;overflow:hidden}
+@media(max-width:860px){body{grid-template-columns:1fr;overflow:auto}#mapWrap{height:60vh}}
+#mapWrap{position:relative;height:100vh}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+.top{position:absolute;top:14px;left:16px;right:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;pointer-events:none}
+.chip{background:rgba(18,25,33,.88);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-weight:600;display:flex;gap:8px;align-items:baseline}
+.chip big{font-size:22px}.warn{color:var(--brk)}
+.head{border-color:var(--brk);border-radius:999px}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.legend{position:absolute;right:14px;bottom:14px;background:rgba(18,25,33,.88);border:1px solid var(--line);border-radius:12px;padding:10px 14px;display:grid;gap:4px;font-size:13px}
+aside{border-left:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:12px;height:100vh;overflow:auto}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.kpi span{color:var(--mute);font-size:13px;display:flex;gap:6px;align-items:center}
+.kpi b{font-size:30px;display:block;line-height:1.1}
+.kpi.hot{border-color:var(--brk)}.kpi.down{border-color:var(--fell)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+.card h3{margin:0 0 8px;font-size:16px;display:flex;justify-content:space-between}
+.card h3 small{color:var(--mute);font-weight:400}
+.row{display:flex;gap:10px;align-items:center;padding:6px 0}
+.row .n{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#111;flex:none}
+.row .t{flex:1}.row .t b{display:block}.row .t span{color:var(--mute);font-size:13px}
+.tag{font-size:12px;font-weight:700;padding:3px 8px;border-radius:999px;background:#1d2a37}
+.al{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:3px 0}
+.al time{color:var(--mute)}
+.live{font-size:11px;font-weight:700;color:#111;background:var(--ok);border-radius:6px;padding:1px 5px;margin-left:6px}
+</style>
+</head>
+<body>
+<div id="mapWrap">
+  <canvas id="map"></canvas>
+  <div class="top">
+    <div class="chip">Heat <big id="heat">--</big>°C <span id="lim" class="warn"></span></div>
+    <div class="chip"><span class="dot" id="srcDot"></span><span id="src">…</span></div>
+    <div class="chip head" id="headline">…</div>
+  </div>
+  <div class="legend">
+    <span><span class="dot" style="background:var(--ok)"></span> OK</span>
+    <span><span class="dot" style="background:var(--brk)"></span> Needs a break</span>
+    <span><span class="dot" style="background:var(--fell)"></span> Fell down</span>
+    <span><span class="dot" style="background:var(--cc)"></span> Close call</span>
+    <span style="color:var(--mute)">glow = heat map</span>
+  </div>
+</div>
+<aside>
+  <div class="kpis">
+    <div class="kpi"><span>On site</span><b id="kOn">--</b></div>
+    <div class="kpi"><span><span class="dot" style="background:var(--ok)"></span>OK</span><b id="kOk">--</b></div>
+    <div class="kpi hot"><span><span class="dot" style="background:var(--brk)"></span>Need a break</span><b id="kBrk">--</b></div>
+    <div class="kpi down"><span><span class="dot" style="background:var(--fell)"></span>Fell down</span><b id="kFell">--</b></div>
+  </div>
+  <div class="card"><h3>Needs you <small id="needN"></small></h3><div id="needs"></div></div>
+  <div class="card"><h3>Machines</h3><div id="machines"></div></div>
+  <div class="card"><h3>Alerts <small id="alN"></small></h3><div id="alerts"></div></div>
+</aside>
+<script src="../safeflow-live.js"></script>
+<script>
+{
+  const COL = { ok: "#2FE0B5", break: "#FF8A1F", fell: "#FF3B4E", close_call: "#E8EAEE" };
+  const TXT = SafeFlowLive.STATUS_TEXT;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const cv = $("map"), ctx = cv.getContext("2d");
+  let snap = null;
+
+  // isometric site: px = ox + (x - y) * k, py = oy + (x + y) * k / 2
+  function geo() {
+    const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+    if (cv.width !== Math.round(r.width * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+    const W = r.width, H = r.height, k = Math.min(W / 2.15, (H - 90) / 1.1);
+    return { W, H, dpr, k, ox: W / 2, oy: 70 + (H - 70 - k * 1.05) / 2 };
+  }
+  const P = (g, x, y) => [g.ox + (x - y) * g.k, g.oy + (x + y) * g.k / 2];
+
+  function draw() {
+    if (!snap) return;
+    const g = geo();
+    ctx.setTransform(g.dpr, 0, 0, g.dpr, 0, 0);
+    ctx.clearRect(0, 0, g.W, g.H);
+    // ground
+    ctx.beginPath(); [[0, 0], [1, 0], [1, 1], [0, 1]].forEach(([x, y], i) => ctx[i ? "lineTo" : "moveTo"](...P(g, x, y)));
+    ctx.closePath(); ctx.fillStyle = "#121a22"; ctx.fill(); ctx.strokeStyle = "#2a3a4a"; ctx.stroke();
+    // heat map, drawn with the same isometric matrix (per grid cell)
+    const h = snap.heat, m = [g.dpr * g.k / h.cols, g.dpr * g.k / 2 / h.cols, -g.dpr * g.k / h.rows, g.dpr * g.k / 2 / h.rows, g.dpr * g.ox, g.dpr * g.oy];
+    SafeFlowLive.drawHeat(ctx, h, 0, 0, { matrix: m, alpha: 210 });
+    ctx.setTransform(g.dpr, 0, 0, g.dpr, 0, 0);
+    // zones
+    for (const z of snap.zones) {
+      ctx.save(); ctx.setTransform(g.dpr * g.k, g.dpr * g.k / 2, -g.dpr * g.k, g.dpr * g.k / 2, g.dpr * g.ox, g.dpr * g.oy);
+      ctx.beginPath(); ctx.arc(z.x, z.y, z.r * 1.25, 0, Math.PI * 2);
+      ctx.lineWidth = 1.4 / g.k; ctx.setLineDash([6 / g.k, 5 / g.k]); ctx.strokeStyle = "rgba(200,220,240,.45)"; ctx.stroke();
+      ctx.restore();
+      const [lx, ly] = P(g, z.x - z.r * 0.9, z.y - z.r * 0.9);
+      pill(lx, ly - 6, z.name, "#1b2630", "#e8eef4");
+    }
+    // workers (back to front)
+    const ws = snap.workers.slice().sort((a, b) => (a.x + a.y) - (b.x + b.y));
+    for (const w of ws) {
+      const [x, y] = P(g, w.x, w.y), c = COL[w.status];
+      const s = Math.max(0.7, g.k / 420);
+      if (w.status !== "ok") { ctx.beginPath(); ctx.ellipse(x, y, 13 * s, 6.5 * s, 0, 0, Math.PI * 2); ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.stroke(); }
+      if (w.status === "fell") {   // lying down
+        ctx.fillStyle = c; ctx.fillRect(x - 9 * s, y - 3 * s, 18 * s, 5 * s);
+        ctx.beginPath(); ctx.arc(x + 11 * s, y - 1 * s, 3.6 * s, 0, 7); ctx.fill();
+      } else {
+        ctx.fillStyle = c; ctx.fillRect(x - 2.6 * s, y - 15 * s, 5.2 * s, 13 * s);
+        ctx.beginPath(); ctx.arc(x, y - 19 * s, 3.8 * s, 0, 7); ctx.fill();
+      }
+      if (w.live) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.strokeRect(x - 5 * s, y - 24 * s, 10 * s, 23 * s); }
+      if (w.status !== "ok") pill(x + 10, y - 30 * s, w.label + " · " + TXT[w.status], c, "#111");
+      else if (w.live) pill(x + 10, y - 30 * s, w.label + " · real band", "#e8eef4", "#111");
+    }
+  }
+  function pill(x, y, text, bg, fg) {
+    ctx.font = "600 12px Inter,system-ui,sans-serif";
+    const tw = ctx.measureText(text).width;
+    ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(x, y - 11, tw + 14, 20, 10); ctx.fill();
+    ctx.fillStyle = fg; ctx.fillText(text, x + 7, y + 3);
+  }
+
+  function panel() {
+    const s = snap, c = s.counts;
+    $("kOn").textContent = c.on_site; $("kOk").textContent = c.ok; $("kBrk").textContent = c.break; $("kFell").textContent = c.fell;
+    $("heat").textContent = s.site.hi_c.toFixed(1);
+    $("lim").textContent = s.site.above_limit ? "Above the limit" : "Below the limit";
+    $("lim").className = s.site.above_limit ? "warn" : "";
+    $("src").textContent = s.source === "sim" ? "Simulated" : s.source === "live" ? "Live: real bands" : "Live band + simulated crew";
+    $("srcDot").style.background = s.source === "sim" ? "#FFC233" : "#2FE0B5";
+    $("headline").textContent = s.headline;
+    $("needN").textContent = s.needs_you.length + " of " + c.on_site;
+    $("needs").innerHTML = s.needs_you.slice(0, 5).map((w) => `<div class="row"><div class="n" style="background:${COL[w.status]}">${w.num}</div>
+      <div class="t"><b>${esc(w.label)}${w.live ? '<span class="live">REAL</span>' : ""}</b><span>${esc(w.reason)}</span></div>
+      <span class="tag" style="color:${COL[w.status]}">${TXT[w.status]}</span></div>`).join("") || '<span style="color:var(--mute)">Nobody right now</span>';
+    $("machines").innerHTML = s.machines.map((m) => `<div class="row"><div class="t"><b>${esc(m.name)}</b><span>${esc(m.id)}</span></div><span class="tag" style="color:var(--ok)">Running</span></div>`).join("");
+    $("alN").textContent = s.alerts.length ? s.alerts.length + " today" : "";
+    $("alerts").innerHTML = s.alerts.slice(0, 8).map((a) => `<div class="al"><span><span class="dot" style="background:${COL[a.status] || "#8fa0b2"}"></span> <b>${esc(a.worker)}</b> ${esc(a.text)}</span><time>${new Date(a.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time></div>`).join("") || '<span style="color:var(--mute)">No alerts yet</span>';
+  }
+
+  const live = SafeFlowLive.start({});
+  live.onSnapshot((s) => { snap = s; panel(); });
+  (function loop() { draw(); requestAnimationFrame(loop); })();
+}
+</script>
+</body>
+</html>

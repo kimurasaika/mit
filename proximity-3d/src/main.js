@@ -14,14 +14,18 @@
 //   quality=high|low     shadows / pixel ratio              dpr=<n>      pixel ratio override
 //   post=0               no bloom / grade (plain renderer)
 //   sandbox=0            no "What if" sandbox panel             warm=0       skip the load-time warm-up
+//                        (with lead=1 the warm-up is a few frames of the site; warm=full: the presentation preroll too)
+//   lead=1               site-lead view of the construction site (lead/lead.js: status rings, filters,
+//                        hover cards, whole-site camera); also the toolbar button "Site lead view" / key L
 //
 // window.__px = { ready, setTime(t), setCam(name), setScenario(key), scenarios, state(),
 //                 setLayer(name, on), setHud(on), setCompare(on), present(T), loadRun(dict, key),
 //                 setMapBig(on), setTruth(on), focusMachine(id), encounters(),
-//                 app }  (tools/README.md page contract; same t -> same picture)
+//                 lead: {on(v), info(), pick(x, y), pin(j), unpin(), filter(f)}, app }  (tools/README.md page contract; same t -> same picture)
 //
 // Keys: space play/pause, arrows seek, 1-7 cameras, H HUD, P presentation, C compare, F full screen;
-// on the construction site M = big site map, T = truth overlay on the map.
+// on the construction site M = big site map, T = truth overlay on the map, L = site-lead view
+// (Esc there lets go of a pinned worker).
 
 import * as THREE from '../vendor/three.module.min.js';
 import { Timeline, Playback, CMDS, RISKS } from './timeline.js';
@@ -37,6 +41,7 @@ import { Director, storyboard } from './director.js';
 import { installSandbox } from './sandbox/index.js';
 import { SiteMapData, encounters } from './sitemap.js';
 import { loadStoryBundle } from './story/bundle.js'; // story: ?present=story data bundle (data/story/*.js)
+import { LeadMode, leadWanted } from './lead/lead.js';
 
 const Q = new URLSearchParams(location.search);
 const qnum = (k, d) => (Q.has(k) && Q.get(k) !== '' && Number.isFinite(+Q.get(k)) ? +Q.get(k) : d);
@@ -205,6 +210,8 @@ class App {
     for (const k of LAYERS) this.hud.setToggle(k, this.layers[k]);
     if (!qbool('hud', true)) { this.hud.setHidden(true); this.hud.setAuto(true); }
     this.director = new Director(this);
+    // site-lead view (?lead=1 / toolbar / key L): applied from the first update after lead.start()
+    this.lead = new LeadMode(this, { on: leadWanted(location.search) });
 
     let key = Q.get('scenario');
     if (!this.hasScenario(key) && !(key === 'jos3_curve' && this.data.jos3_curve)) key = DEFAULT_SCENES.find((k) => this.hasScenario(k)) || (this.index.find((i) => this.hasScenario(i.key)) || {}).key;
@@ -380,6 +387,8 @@ class App {
     const ext = Math.max(b[2] - b[0], b[3] - b[1]);
     const multi = m.vehicles.length > 1 || !!m.map_mode;
     const robot = m.vehicles[0] && m.vehicles[0].kind === 'robot';
+    // site-lead view: the whole site from a 3/4 view (lead/lead.js LEAD_VIEW)
+    if (v.theme === 'construction' && this.lead && this.lead.active) return this.lead.framing(v);
     // construction site: the whole 120 x 72 m site in the left half (the big site map takes the right half)
     if (v.theme === 'construction') return { center: v.center, dist: Math.min(170, ext * 1.35), az: 0.3, el: 0.98 };
     // map runs: from the south (north up, like the minimap); lane runs: from the east-north-east
@@ -416,6 +425,11 @@ class App {
   }
 
   setCam(name, { cut = false } = {}) {
+    // site-lead view: the drive's follow camera (sandbox live.js) becomes a followed, pinned card
+    if (name === 'follow' && this.lead && this.lead.active && this.lead.followFocus()) return;
+    // site-lead view: any other camera (keys 1-7, the overview, back to the simulation) lets go of the
+    // pinned worker first, else the lead's follow keeps the orbit centre on that worker
+    if (this.lead && this.lead.active) this.lead.unpin({ overview: false });
     this.camMode = CAM_MODES.includes(name) ? name : 'orbit';
     this.rig.setMode(this.camMode, { cut });
     if (this.camMode === 'orbit' && this.views[0]) {
@@ -494,11 +508,15 @@ class App {
     // shifts left (the subject sits in the left two thirds); presentation shots frame themselves.
     // The big site map takes the right half: the picture centre moves to the left half (W / 4)
     const hudOn = !this.hud.root.classList.contains('hidden');
-    if (n === 1 && hudOn && W > 900 && this.hud.mapBigOn) this.camera.setViewOffset(W, H, Math.round(W * 0.25), 0, W, H);
+    // site-lead view: the right column (filters) takes ~21rem: the site centres in the space left of it
+    if (n === 1 && hudOn && W > 900 && this.lead && this.lead.active) { const o = this.lead.viewShift(); this.camera.setViewOffset(W, H, o.x, o.y, W, H); }
+    else if (n === 1 && hudOn && W > 900 && this.hud.mapBigOn) this.camera.setViewOffset(W, H, Math.round(W * 0.25), 0, W, H);
     else if (!presenting && n === 1 && hudOn && W > 900) this.camera.setViewOffset(W, H, Math.round(W * 0.08), 0, W, H);
     else if (this.camera.view && this.camera.view.enabled) this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.rig.update(dt, this.deterministic);
+    // site-lead view: status rings / pins, filters, hover card (after the camera, before the render)
+    if (this.lead) this.lead.update(dt);
     // construction crew: worker shadows only near the camera focus (draw-call budget, SPEC 11)
     for (const v of this.views) v.actors.setShadowFocus(this.rig.focus, this.quality);
     this.env.update({ t: this.ambient, camera: this.camera, focus: this.rig.focus, viewDist: this.rig.viewDist });
@@ -541,7 +559,8 @@ class App {
       case 'p': case 'P': if (this.director.active) this.director.stop(); else { this.deterministic = false; this.director.start(); } break;
       case 'c': case 'C': this.setCompare(!this.compare); break;
       case 'f': case 'F': if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.(); break;
-      case 'Escape': if (this.director.active) this.director.stop(); break;
+      case 'Escape': if (this.director.active) this.director.stop(); else if (this.lead) this.lead.unpin(); break;
+      case 'l': case 'L': if (this.lead && !(this.director.active)) this.lead.toggle(); break;
       case 'm': case 'M': if (this.hud.sitePanel) this.setMapBig(!this.hud.mapBig); break;
       case 't': case 'T': if (this.hud.sitePanel) this.setTruth(!this.hud.truth); break;
       default: {
@@ -646,6 +665,14 @@ async function boot() {
     setMapBig(on) { app.setMapBig(!!on); app.frame(0); return app.hud.mapBigOn; },
     setTruth(on) { app.setTruth(!!on); app.frame(0); return !!app.hud.truth; },
     focusMachine(id) { if (app.director.active && !app.director.live) return false; const ok = app.focusMachine(id); app.frame(0); return ok; },
+    lead: {
+      on(v) { if (v !== undefined) { app.lead.toggle(!!v); app.frame(0); } return app.lead.on; },
+      info: () => app.lead.info(),
+      pick: (x, y) => app.lead.pick(x, y),
+      pin(j) { const ok = app.lead.pin(j); app.frame(0); return ok; },
+      unpin() { const ok = app.lead.unpin(); app.frame(0); return ok; },
+      filter(f) { app.lead.setFilter(f || {}); app.frame(0); return app.lead.info().filter; },
+    },
     encounters() {
       const v = app.views[0];
       const d = v && v.theme === 'construction' ? v.data : app.data.construction_site;
@@ -662,14 +689,24 @@ async function boot() {
   if (Q.get('sandbox') !== '0') {
     try { px.sandbox = app.sandbox = installSandbox(app); } catch (e) { console.warn('[sandbox] not installed:', e); }
   }
-  if (qbool('warm', true)) {
+  // site-lead view (?lead=1, the judge page's 3D tab, reloaded on every tab visit): it never runs the
+  // presentation shots, so the warm-up is the site itself in the lead view (a few frames under the
+  // cover: shaders, markers, panels), not the full presentation preroll (~5 s less). ?warm=full or
+  // ?present=: the full preroll as before.
+  const leadBoot = leadWanted(location.search) && !qbool('present', false) && Q.get('warm') !== 'full';
+  if (qbool('warm', true) || Q.get('warm') === 'full') {
     const cover = document.createElement('div');
     cover.id = 'px-loading';
-    cover.innerHTML = '<div><b>SafeDor Proximity Shield</b><span>Preparing the scenes…</span></div>';
+    cover.innerHTML = leadBoot ? '<div><b>SafeFlow · 3D site</b><span>Preparing the site…</span></div>'
+      : '<div><b>SafeDor Proximity Shield</b><span>Preparing the scenes…</span></div>';
     document.body.appendChild(cover);
-    try { await preroll(app); } catch (e) { console.warn('[preroll]', e); }
+    if (leadBoot) {
+      app.lead.start();
+      for (let k = 0; k < 8; k++) await nextFrame();
+    } else { try { await preroll(app); } catch (e) { console.warn('[preroll]', e); } }
     cover.remove();
   }
+  app.lead.start();
   px.ready = true;
   if (qbool('present', false)) { app.deterministic = false; app.director.start(Q.get('present') === 'farm' ? 'farm' : undefined); }
 }

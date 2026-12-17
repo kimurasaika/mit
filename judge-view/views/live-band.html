@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SafeFlow live band</title>
+<link rel="stylesheet" href="../theme.css">
+<style>
+:root{--panel:#111216;--ink:var(--text);--mute:var(--muted);--ok:var(--mint);--brk:var(--rest);--fell:var(--red);--cc:#E8EAEE;--st:var(--ok)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;padding:14px}
+@media(max-width:900px){body{grid-template-columns:1fr}}
+.stage{position:relative;height:calc(100vh - 28px);min-height:520px;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;border-radius:28px;background:radial-gradient(120% 90% at 50% 45%,#0D0F13 0%,#060708 70%);box-shadow:inset 0 0 0 1px var(--line)}
+.stage h1{position:absolute;top:18px;left:22px;margin:0;font-size:22px;font-weight:700;letter-spacing:-.02em;z-index:2}
+.stage .sub{position:absolute;top:50px;left:22px;max-width:calc(54% - 22px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mute);font-size:13.5px;z-index:2}
+.stage .look{position:absolute;top:80px;left:18px;z-index:2}
+.state{position:absolute;top:18px;right:22px;max-width:44%;text-align:right;z-index:2}
+.state b{display:block;font-size:30px;font-weight:700;letter-spacing:-.03em;line-height:1.05;color:var(--st);text-shadow:0 0 24px color-mix(in srgb,var(--st) 50%,transparent)}
+.state>span{color:var(--mute);font-size:13.5px}
+.v3d{position:absolute;inset:0;display:none}
+.mode3d .v3d{display:block}.mode3d svg.sk{display:none}
+.mode3d .oled{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);z-index:2}
+.hint3d{position:absolute;bottom:22px;right:22px;color:var(--dim);font-size:12px;z-index:2;display:none}.mode3d .hint3d{display:block}
+svg.sk{width:min(92%,520px);height:auto;max-height:76vh}
+.bone{stroke:#e9eef3;stroke-width:9;stroke-linecap:round;fill:none}
+.thin{stroke-width:5}
+.joint{fill:#e9eef3}
+.aura{fill:var(--st);opacity:.16;transition:fill .4s}
+.pulse .aura{animation:pul 1s ease-in-out infinite}
+@keyframes pul{50%{opacity:.42}}
+#body,.aura{transform-box:view-box;transition:transform .9s cubic-bezier(.5,0,.6,1.4)}
+#body{transform-origin:200px 290px}
+.aura{transform-origin:200px 250px}
+.down #body{transform:translate(0,150px) rotate(90deg) scale(.75)}
+.down .aura{transform:translate(0,180px) rotate(90deg) scale(.7)}
+/* the band's posture (telemetry pose, when sent): lying = as the fall pose without the SOS ring; sitting = body down
+   on a seat, thighs toward the viewer (shortened legs) */
+.lie #body{transform:translate(0,150px) rotate(90deg) scale(.75)}
+.lie .aura{transform:translate(0,180px) rotate(90deg) scale(.7)}
+.sit #body{transform:translate(0,84px)}
+#legL,#legR{transition:transform .9s cubic-bezier(.5,0,.6,1.4)}
+.sit #legL,.sit #legR{transform:scaleY(.52)}
+#seat{fill:#2a2118;stroke:#3d3127;stroke-width:2;opacity:0;transition:opacity .6s}.sit #seat{opacity:1}
+.walk #legL,.walk #armR{animation:sw 1s ease-in-out infinite;transform-box:view-box}
+.walk #legR,.walk #armLlow{animation:sw 1s ease-in-out infinite reverse;transform-box:view-box}
+#legL,#legR{transform-origin:200px 290px}#armR{transform-origin:240px 150px}#armLlow{transform-origin:160px 150px}
+@keyframes sw{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(14deg)}}
+#band{fill:#1d2a37;stroke:var(--st);stroke-width:3}
+.buzz #band{animation:bz .09s linear infinite;fill:var(--st)}
+@keyframes bz{50%{transform:translate(2px,-1px)}}
+#ring{fill:none;stroke:var(--fell);stroke-width:6;opacity:0}
+.sos #ring{opacity:1;animation:ring 1.2s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes ring{0%{transform:scale(.6);opacity:1}100%{transform:scale(1.6);opacity:0}}
+.oled{margin-top:6px;background:#000;border-radius:12px;box-shadow:inset 0 0 0 1.5px #2a2d35,0 10px 30px -12px #000;padding:9px 16px;font:600 14px ui-monospace,Consolas,monospace;color:#9fe;min-width:260px;text-align:center}
+/* the label under the big status: PREVIEW (scripted demo, no live band) or the band's own DEMO / hub --sim device */
+.prev{display:none;margin:9px 0 0 auto;width:max-content;max-width:min(100%,280px);text-align:left;padding:7px 11px;border-radius:12px;background:color-mix(in srgb,var(--amber) 9%,#000);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--amber) 45%,transparent);font-size:12.5px;line-height:1.35}
+.prev b{display:block;color:var(--amber);font-weight:700;font-size:12.5px}
+.prev span{display:block;color:var(--ink)}
+.preview .prev,.tagged .prev{display:block}
+.preview .oled{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--amber) 55%,transparent),0 10px 30px -12px #000}
+aside{display:flex;flex-direction:column;gap:14px;height:calc(100vh - 28px);overflow:auto;scrollbar-width:thin;scrollbar-color:#2a2d35 transparent;padding-right:4px}
+/* "more below" when the column scrolls (short screens) */
+.more{position:sticky;bottom:0;height:0;flex:none;z-index:3}
+.more button{position:absolute;right:6px;bottom:4px;display:none;font:inherit;font-size:12px;font-weight:700;color:var(--ink);background:rgba(12,13,16,.9);border:0;border-radius:10px;padding:6px 10px;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),0 -4px 10px 2px var(--bg)}
+aside.can-more .more button{display:block}
+/* the top of the column: Overview | Parts on the band, and where the values come from */
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.tabs button{height:30px;padding:0 12px}
+.tabs button b{font-size:11.5px;font-weight:700;padding:1px 6px;border-radius:7px;background:rgba(255,255,255,.08);color:var(--ink)}
+.tabs button b:empty{display:none}
+[hidden]{display:none!important}
+#tOverview{display:flex;flex-direction:column;gap:14px}
+.cap{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:12.5px;font-weight:600;margin:0;flex:1 1 220px}
+.cap i{width:7px;height:7px;border-radius:50%;flex:none;background:var(--c,var(--off));box-shadow:0 0 10px var(--c,var(--off))}
+.g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;container-type:inline-size}
+.m{background:var(--card);box-shadow:inset 0 0 0 1px var(--line);border-radius:18px;padding:11px 14px;transition:opacity .3s}
+.m span{color:var(--mute);font-size:12.5px;display:block}
+.m b{font-size:26px;font-weight:620;letter-spacing:-.04em}
+.m small{color:var(--mute);display:block;font-size:12px}
+.m small .est{font-size:10.5px;font-weight:700;letter-spacing:.05em;color:var(--ink);opacity:.8}
+.m.hot b{color:var(--amber)}.m.hot small{color:color-mix(in srgb,var(--amber) 75%,var(--mute))}
+@container (max-width:600px){.m b{font-size:22px}.m small .x{display:none}}
+.m small i{font-style:normal}
+.pv .g .m b{opacity:.75}              /* no live band: the tiles show the scripted preview's values */
+.real{flex:none;color:var(--muted);font-size:12px;font-weight:600;margin:-6px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}  /* offline: the real band's last reading */
+.m small.dm{color:var(--amber)}       /* BAND DEMO MODE: a virtual-worker value, not measured */
+/* Parts on the band: one card per physical part, live value + freshness + fitted / answering */
+.ph{color:var(--mute);font-size:12.5px;font-weight:600;margin:0 0 8px}
+.ph b{color:var(--ink)}
+.pg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.p{background:var(--card);box-shadow:inset 0 0 0 1px var(--line);border-radius:16px;padding:8px 12px;display:grid;gap:1px;align-content:start;transition:opacity .3s}
+.p .pt{display:flex;align-items:center;gap:7px;font-size:12.5px;white-space:nowrap}
+.p .pt i{width:7px;height:7px;border-radius:50%;flex:none;background:var(--c,var(--off));box-shadow:0 0 8px var(--c,var(--off))}
+.p .pt b{font-weight:700}
+.p .pt em{font-style:normal;color:var(--mute);overflow:hidden;text-overflow:ellipsis;flex:1}
+.p .pt time{color:var(--mute);font-size:11.5px;flex:none}
+.p .pn{display:flex;align-items:baseline;gap:8px;white-space:nowrap;min-height:26px}
+.p .pn>b{font-size:19px;font-weight:620;letter-spacing:-.03em;flex:none}
+.p .pn>span{color:var(--mute);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;flex:1}
+.p .pn>span.g{color:var(--mint)}.p .pn>span.a{color:var(--amber)}.p .pn>span.r{color:var(--red)}
+.p .pn svg{flex:none;align-self:center}
+.p .px{color:var(--mute);font-size:12px;display:flex;align-items:center;gap:8px;min-height:18px;white-space:nowrap;overflow:hidden}
+.p .px span{overflow:hidden;text-overflow:ellipsis}
+.p .px.w{color:var(--amber)}
+.p .px code{font:600 11.5px ui-monospace,Consolas,monospace;color:#9fe;background:#000;border-radius:6px;padding:1px 6px;overflow:hidden;text-overflow:ellipsis}
+.p .px .two{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px}   /* a 2nd detail wraps to its own line, whole */
+.p .px .two>span{white-space:nowrap}
+.p .est{font-size:10.5px;font-weight:700;letter-spacing:.05em;color:var(--ink);opacity:.8}
+.meter{position:relative;display:inline-block;vertical-align:middle;margin:-2px 8px 0 0;width:58px;height:6px;border-radius:3px;background:rgba(255,255,255,.1)}
+.meter s{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--c,var(--mint));text-decoration:none;transition:width .4s}
+.meter u{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ink);opacity:.55}
+.p button.mini{font:inherit;font-size:12px;font-weight:700;color:var(--ink);background:rgba(255,255,255,.08);border:0;border-radius:9px;padding:2px 10px;cursor:pointer;flex:none}
+.p button.mini:hover{background:rgba(255,255,255,.14)}.p button.mini:focus-visible{outline:2px solid var(--mint)}
+.stale .pg .p{opacity:.6}               /* the band is offline: its last report, not live */
+h3{margin:0 0 8px;font-size:14.5px;font-weight:700}
+.flow{display:grid;gap:8px}
+.step{display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);border-radius:16px;padding:10px 12px;transition:box-shadow .3s}
+.step i{width:28px;height:28px;border-radius:50%;background:var(--s3);display:grid;place-items:center;font-style:normal;font-weight:700}
+.step.on{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--st) 65%,transparent),0 0 30px -14px var(--st)}.step.on i{background:var(--st);color:#000}
+.step b{display:block}.step span{color:var(--mute);font-size:14px}
+.step b small{display:none;color:var(--off);font-size:12.5px;font-weight:600}
+.pv .step b small{display:inline}.pv .step span{color:color-mix(in srgb,var(--amber) 70%,var(--mute))}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btns button{font:inherit;font-weight:700;font-size:13.5px;color:var(--ink);background:rgba(255,255,255,.06);border:0;border-radius:12px;padding:10px 14px;min-height:44px;cursor:pointer}
+.btns button:hover{background:rgba(255,255,255,.1)}.btns button:focus-visible{outline:2px solid var(--mint)}
+.btns button.red{background:var(--red);color:#fff;box-shadow:0 10px 30px -12px var(--red)}.btns button.amb{background:var(--rest);color:#1A0A00;box-shadow:0 10px 30px -12px var(--rest)}
+select{background:var(--s2);color:var(--ink);border:0;box-shadow:inset 0 0 0 1px var(--line);border-radius:12px;padding:9px 10px;font:inherit}
+#res{color:var(--mute);font-size:13px;min-height:18px;padding-right:112px}  /* right: room for "More below" */
+.log{display:grid;gap:4px;font-size:14px}
+.log div{display:flex;gap:10px}.log time{color:var(--mute);flex:none}
+.note{color:var(--mute);font-size:13px;margin:6px 0 0;padding-right:112px}  /* right: room for "More below" */
+.sim{color:var(--dim);font-size:12px;font-weight:600;margin:6px 0 0}
+/* short screens (the judge page's frame at 1280x720): tighter, so the demo buttons stay on screen */
+@media(max-height:760px){
+  body{gap:12px;padding:12px}.stage,aside{height:calc(100vh - 24px)}
+  aside{gap:11px}.g{gap:8px}.m{padding:8px 12px;border-radius:16px}.m b{font-size:23px}
+  .flow{gap:6px}.step{padding:6px 12px;border-radius:14px;line-height:1.35}.step i{width:24px;height:24px}.step span{font-size:13.5px}
+  .btns{gap:6px}.btns button{min-height:40px;padding:8px 12px}h3{margin-bottom:6px}
+  .step b{display:inline;margin-right:8px}.step i{margin-top:-2px}   /* title and text on one line when they fit */
+  .ph{margin-bottom:6px}.pg{gap:6px}.p{padding:6px 11px;border-radius:14px}.p .pn{min-height:24px}.p .pn>b{font-size:17px}
+  .tabs button{height:28px}.note{margin-top:4px}#tOverview{gap:11px}
+}
+</style>
+</head>
+<body>
+<section class="stage" id="stage">
+  <h1 id="who">Live band</h1>
+  <div class="sub" id="sub">waiting for a band on the hub …</div>
+  <div class="state"><b id="stTxt">--</b><span id="stWhy"></span>
+    <div class="prev" role="status"><b id="pvTag">PREVIEW: scripted demo</b><span id="pvNow"></span></div></div>
+  <div class="look sf-seg" role="group" aria-label="Display">
+    <button data-look="3d" aria-pressed="false">3D worker</button>
+    <button data-look="skeleton" aria-pressed="false">Skeleton</button>
+  </div>
+  <div class="v3d" id="v3d" aria-label="3D worker wearing the band: walks with the band's motion, falls when the band detects a fall, heat haze on heat strain"></div>
+  <div class="hint3d">drag to turn · scroll to zoom</div>
+  <svg class="sk" viewBox="0 0 400 500" role="img" aria-label="Skeleton of the worker wearing the band; it falls down when the band detects a fall and glows with heat strain">
+    <ellipse class="aura" cx="200" cy="250" rx="120" ry="230"/>
+    <rect id="seat" x="146" y="378" width="108" height="98" rx="6"/>
+    <g id="body">
+      <circle cx="200" cy="58" r="34" class="bone thin"/><circle cx="188" cy="54" r="6" class="joint"/><circle cx="212" cy="54" r="6" class="joint"/>
+      <path d="M190 78 h20" class="bone thin"/>
+      <path d="M200 94 V290" class="bone"/>
+      <g class="bone thin"><path d="M200 140 q-42 6 -38 26"/><path d="M200 140 q42 6 38 26"/><path d="M200 165 q-36 6 -32 24"/><path d="M200 165 q36 6 32 24"/><path d="M200 190 q-30 5 -26 20"/><path d="M200 190 q30 5 26 20"/></g>
+      <path d="M160 128 H240" class="bone"/>
+      <path d="M172 290 q28 -22 56 0" class="bone"/>
+      <g id="armLlow"><path d="M160 128 L148 210" class="bone"/><path d="M148 210 L140 286" class="bone thin"/><circle cx="148" cy="210" r="7" class="joint"/>
+        <rect id="band" x="139" y="158" width="26" height="22" rx="5"/></g>
+      <g id="armR"><path d="M240 128 L252 210" class="bone"/><path d="M252 210 L260 286" class="bone thin"/><circle cx="252" cy="210" r="7" class="joint"/></g>
+      <g id="legL"><path d="M184 292 L176 380" class="bone"/><path d="M176 380 L172 466" class="bone"/><circle cx="176" cy="380" r="8" class="joint"/><path d="M172 466 h-22" class="bone thin"/></g>
+      <g id="legR"><path d="M216 292 L224 380" class="bone"/><path d="M224 380 L228 466" class="bone"/><circle cx="224" cy="380" r="8" class="joint"/><path d="M228 466 h22" class="bone thin"/></g>
+    </g>
+    <path d="M20 476 H380" stroke="#2a3a4a" stroke-width="2"/>
+    <circle id="ring" cx="220" cy="440" r="90"/>
+  </svg>
+  <div class="oled" id="oled" title="What the band screen says (approximate)">SafeFlow</div>
+</section>
+<aside id="side">
+  <div class="top">
+    <div class="tabs sf-seg" role="group" aria-label="Band details">
+      <button data-tab="overview" aria-pressed="true">Overview</button>
+      <button data-tab="parts" aria-pressed="false">Parts on the band <b id="partsN"></b></button>
+    </div>
+    <div class="cap" id="cap"><i></i><span>--</span></div>
+  </div>
+  <div class="real" id="lastReal" hidden></div>
+  <section id="tOverview">
+  <div class="g">
+    <div class="m"><span>Skin temp</span><b id="mSkin">--</b><small id="mSkinS">NTC on the arm</small></div>
+    <div class="m" title="Estimated from heart rate and skin temperature (needs the PPG heart-rate sensor)"><span>Core temp</span><b id="mCore">--</b><small id="mCoreS"><b class="est">ESTIMATED</b></small></div>
+    <div class="m"><span>Heart rate</span><b id="mHr">--</b><small id="mHrS">PPG not fitted</small></div>
+    <div class="m"><span>Motion</span><b id="mAct">--</b><small id="mTask">accelerometer</small></div>
+    <div class="m"><span>Air temp</span><b id="mAir">--</b><small id="mRh">DHT20</small></div>
+    <div class="m" id="tHi"><span>Heat index</span><b id="mHi">--</b><small id="mHiS">limit 32 °C</small></div>
+    <div class="m" id="tWb"><span>WBGT</span><b id="mWb">--</b><small id="mWbS"><b class="est">ESTIMATED</b></small></div>
+    <div class="m"><span>Sun</span><b id="mSun">--</b><small id="mLight">light sensor</small></div>
+  </div>
+  <div>
+    <h3>What SafeFlow does now</h3>
+    <div class="flow">
+      <div class="step" id="s1"><i>1</i><div><b>Sense<small> · No live data</small></b><span id="t1">--</span></div></div>
+      <div class="step" id="s2"><i>2</i><div><b>Detect<small> · No live data</small></b><span id="t2">--</span></div></div>
+      <div class="step" id="s3"><i>3</i><div><b>On the band<small> · No live data</small></b><span id="t3">--</span></div></div>
+      <div class="step" id="s4"><i>4</i><div><b>Site lead and crew<small> · No live data</small></b><span id="t4">--</span></div></div>
+    </div>
+  </div>
+  </section>
+  <!-- every physical part of the kit band: filled by partsRender() below -->
+  <section id="tParts" hidden>
+    <div class="ph" id="pHead">--</div>
+    <div class="pg" id="pGrid"></div>
+  </section>
+  <div>
+    <h3 id="demoH">Demo on the real band</h3>
+    <div class="btns">
+      <select id="dev" aria-label="Band"></select>
+      <button class="red" data-c='{"cmd":"fall","action":"test"}'>Fall test</button>
+      <button data-c='{"cmd":"fall","action":"cancel"}'>I'm OK (cancel)</button>
+      <button class="amb" data-c="heat">Heat stroke scenario</button>
+      <button data-c="clear">Clear scenario</button>
+      <button data-c='{"cmd":"vibrate","pattern":"test"}'>Buzz</button>
+    </div>
+    <div id="res" aria-live="polite"></div>
+    <p class="note">A real fall works too: drop or swing the band hard, keep it still. Band button: press once = OK / cancel, twice = SOS, hold 3 s = clear help.<span id="noteDemo"> The heat scenario runs the band's demo mode (virtual worker, marked DEMO).</span></p>
+    <p class="sim">Simulation only. Not safety-certified.</p>
+  </div>
+  <div><h3>Timeline</h3><div class="log" id="log"></div></div>
+  <div class="more"><button type="button" id="more">More below ↓</button></div>
+</aside>
+<script src="../safeflow-live.js"></script>
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const COL = { ok: "#2FE0B5", break: "#FF8A1F", fell: "#FF3B4E", close_call: "#E8EAEE" };
+  const stage = $("stage"), devSel = $("dev");
+
+  // ---- display filter: 3D worker (proximity-3d's animated site worker) or the skeleton
+  let v3d = null, v3dTry = null, lookNote = "";
+  async function setLook(look) {
+    if (look === "3d" && !v3d) {
+      try {
+        v3dTry = v3dTry || import("../band3d.js").then((m) => m.mount($("v3d")));
+        v3d = await v3dTry;
+      } catch (err) {
+        console.warn("3D worker not available, showing the skeleton:", err);
+        v3dTry = null; look = "skeleton";
+        lookNote = "3D worker needs the hub (it serves the 3D files at /p3d/): showing the skeleton."; resMode = "";
+      }
+    }
+    stage.classList.toggle("mode3d", look === "3d");
+    for (const b of document.querySelectorAll(".look button")) b.setAttribute("aria-pressed", b.dataset.look === look);
+    try { localStorage.setItem("sf-band-look", look); } catch (e) {}
+  }
+  document.querySelector(".look").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setLook(b.dataset.look); });
+  const qLook = new URLSearchParams(location.search).get("look");
+  let savedLook = null; try { savedLook = localStorage.getItem("sf-band-look"); } catch (e) {}
+  setLook(qLook || savedLook || "3d");
+  const live = SafeFlowLive.start({ sim: false });
+  const liveOff = new URLSearchParams(location.search).get("live") === "0";   // Data: Simulated only (no hub)
+  const T0 = Date.now();
+  const log = [];
+  let buzzUntil = 0, cur = null, picked = null, devHtml = "", mode = "", resMode = "", resT = 0, resText = "", pvLast = null;
+  // Overview | Parts on the band (?tab=parts, else the last choice)
+  let tab = new URLSearchParams(location.search).get("tab") || "";
+  if (!tab) try { tab = localStorage.getItem("sf-band-tab") || ""; } catch (e) {}
+  function setTab(t) {
+    tab = t === "parts" ? "parts" : "overview";
+    $("tOverview").hidden = tab !== "overview"; $("tParts").hidden = tab !== "parts";
+    for (const b of document.querySelectorAll(".tabs button")) b.setAttribute("aria-pressed", b.dataset.tab === tab);
+    try { localStorage.setItem("sf-band-tab", tab); } catch (e) {}
+    if (typeof moreCheck === "function") setTimeout(moreCheck, 0);
+  }
+  document.querySelector(".tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { setTab(b.dataset.tab); render(); } });
+  // the last ~2 min of each band's messages (sparklines in Parts): the hub's history of this run, then live
+  const hist = {};
+  function setRes(text) { $("res").textContent = resText = text; resT = Date.now(); }   // a button result (kept a few s over a mode change)
+
+  function addLog(text, color) {
+    log.unshift({ t: Date.now(), text, color });
+    log.length = Math.min(log.length, 30);
+    $("log").innerHTML = log.map((l) => `<div><time>${new Date(l.t).toLocaleTimeString()}</time><span style="color:${l.color || "inherit"}">${esc(l.text)}</span></div>`).join("");
+    moreCheck();
+  }
+  // what a hub command was, in words (timeline + result line)
+  function cmdName(c) {
+    if (!c) return "a command";
+    if (c.cmd === "fall") return c.action === "cancel" ? "fall cancel (I'm OK)" : "fall test";
+    if (c.cmd === "vibrate") return "buzz";
+    if (c.cmd === "demo") return "demo mode " + (c.on ? "on" : "off");
+    if (c.cmd === "scn") return c.name === "clear" ? "clear scenario" : c.name + " scenario";
+    return c.cmd;
+  }
+  // a band event in plain words for the timeline: [text, colour]
+  const PAT = { caution: "1 short buzz", warning: "2 buzzes", danger: "3 long buzzes", test: "test buzz" };
+  const SRC = { tree: "the motion model", rule: "free fall + impact", "tree+rule": "motion model + impact", demo: "a Fall test" };
+  function evLine(ev, det, raw) {
+    const d = det == null ? "" : String(det);
+    switch (ev) {
+      case "alarm_ack": return ["Pressed OK on the band (button): " + (d || "the") + " alarm stopped", "var(--mint)"];
+      case "vibrate": return ["Band buzzed: " + (PAT[d] ? PAT[d] + " (" + d + ")" : d || "alert"), null];
+      case "sun_break": { const m = /sun (\d+)/.exec(d); return ["Too long in the sun" + (m ? " (" + m[1] + " min)" : "") + ": the band says go to the shade", COL.break]; }
+      case "sun_reset": return ["Shade break done: the sun timer is back to 0", "var(--mint)"];
+      case "removed": return ["Band taken off the arm", "var(--mute)"];
+      case "worn": return ["Band back on the arm", null];
+      case "fall": return ["Hard knock: the band checks for a fall (seen by " + (SRC[d] || d || "the accelerometer") + ")", COL.close_call];
+      case "fall_cancel": return [d === "button" ? "Fall cancelled: the worker pressed the button (I'm OK)" : d === "moved" ? "Fall cancelled: the worker moved"
+        : d === "hub" ? "Fall cancelled from the hub (I'm OK)" : "Fall cancelled", "var(--mint)"];
+      case "help": return [d === "button" ? "SOS: the worker pressed the band button twice, help sent"
+        : "No answer after the fall: help sent (fall seen by " + (SRC[d] || d || "the band") + ")", COL.fell];
+      case "help_clear": return [d === "button" ? "Help cleared on the band (button held 3 s)" : d === "hub" ? "Help cleared from the hub" : "Help cleared", "var(--mint)"];
+      case "calib": return ["Band calibrated" + (d ? ": " + d : ""), null];
+      case "risk_change": return ["Heat risk " + (raw.prev || "?") + " to " + (raw.risk || "?"), raw.risk === "ok" ? "var(--mint)" : raw.risk === "caution" ? "var(--amber)" : COL.break];
+      case "rest_start": return ["Resting (still for 2 min)", null];
+      case "rest_end": return ["Back to work after a rest", null];
+      case "demo": return ["Band demo mode " + (d || ""), "var(--amber)"];
+      case "scn": return [d === "clear" ? "Demo scenarios cleared" : "Demo scenario: " + d, "var(--amber)"];
+      case "boot": return ["Band started" + (d ? " (" + d + ")" : ""), null];
+    }
+    return [ev + (d ? ": " + d : ""), null];
+  }
+  // what the band's own parts did last (button D9, motor + buzzer, calibration), per band: from the hub's event
+  // list of this run (seeded once) and the live events
+  const lastEv = {};
+  function track(dev, ev, det, t) {
+    const L = lastEv[dev] || (lastEv[dev] = {});
+    const put = (k) => { if (!L[k] || L[k].t <= t) L[k] = { ev, detail: det, t }; };
+    if (ev === "alarm_ack" || ((ev === "fall_cancel" || ev === "help" || ev === "help_clear") && det === "button")) put("press");
+    if (ev === "vibrate") put("buzz");
+    if (ev === "calib") put("calib");
+    if (ev === "help") put("help");
+    if (ev === "fall") put("fall");
+    if (ev === "boot") put("boot");
+  }
+  live.onEvent((e) => {
+    if (e.kind === "band_event") {
+      if (e.ev === "vibrate") buzzUntil = Date.now() + 2500;
+      track(e.dev, e.ev, e.detail, e.t || Date.now());
+      const [text, color] = evLine(e.ev, e.detail, e.raw || {});
+      addLog(e.worker + ": " + text, color);
+    } else if (e.kind === "status") addLog(e.worker + ": " + SafeFlowLive.STATUS_TEXT[e.status] + " (" + e.text + ")", COL[e.status]);
+    else if (e.kind === "cmd") addLog(e.sent ? "Hub sent " + cmdName(e.cmd) + " to " + e.dev : "Hub could not reach " + e.dev + " (" + cmdName(e.cmd) + " not delivered)", e.sent ? null : "var(--mute)");
+  });
+
+  // ---- preview: a scripted virtual band when there is no live band (offline, none on the hub, hub not
+  // reachable, Data = Simulated only), so judges still see a fall, heat strain and SOS. Always marked PREVIEW.
+  // The demo buttons drive it then; nothing is sent to a band.
+  const SCRIPT = [
+    [6, { task: "still", act_lvl: "rest", risk: "ok", skin: 33.8 }],
+    [6, { task: "walking", act_lvl: "moderate", risk: "ok", skin: 34.6 }],
+    [8, { task: "walking", act_lvl: "heavy", risk: "warning", why: ["psi", "core"], skin: 36.4, hr: 152, core: 38.6, psi: 7.4, wbgt: 33.2 }],
+    [4, { task: "still", act_lvl: "rest", risk: "ok", fall_st: "check", fall_left_s: 4 }],
+    [8, { task: "still", act_lvl: "rest", risk: "ok", fall_st: "countdown", fall_left_s: 8 }],
+    [7, { task: "still", act_lvl: "rest", risk: "ok", fall_st: "help" }],
+  ];
+  const P_REST = 0, P_COUNTDOWN = 4;
+  // "Heat stroke scenario" in the preview: heat strain held for a minute (or until Clear), then the loop again
+  const HEAT = [60, { task: "walking", act_lvl: "heavy", risk: "danger", why: ["psi", "core"], skin: 37.2, hr: 168, core: 39.4, psi: 8.8, wbgt: 34.9 }];
+  const pv = { i: 0, t0: Date.now(), heat: false };
+  function pvGo(i, heat) { pv.i = i; pv.t0 = Date.now(); pv.heat = !!heat; }
+  function previewWorker() {
+    const now = Date.now();
+    if (pv.heat && now - pv.t0 >= HEAT[0] * 1000) pvGo(P_REST);
+    let step, left;
+    if (pv.heat) { step = HEAT[1]; left = Math.ceil(HEAT[0] - (now - pv.t0) / 1000); }
+    else {
+      while (now - pv.t0 >= SCRIPT[pv.i][0] * 1000) { pv.t0 += SCRIPT[pv.i][0] * 1000; pv.i = (pv.i + 1) % SCRIPT.length; }
+      step = SCRIPT[pv.i][1]; left = Math.ceil(SCRIPT[pv.i][0] - (now - pv.t0) / 1000);
+    }
+    const tel = Object.assign({ amb: 33.5, rh: 62, hi: 41.2, light: 2600, sun: true, sun_min: 18, hr: 104, core: 37.6, psi: 3.1,
+      skin: 34.6, wbgt: 31.4, wbgt_src: "sim", wbgt_lim: 34, why: [], fall_st: "none" }, step);
+    if (tel.fall_left_s != null) tel.fall_left_s = left;
+    const st = SafeFlowLive.bandStatus(tel, false);
+    return Object.assign({ label: "Worker 26", dev: "preview", live: false, online: true, sensors: { skin: true, amb: true, imu: true, light: true, ppg: true, globe: true } }, tel, st);
+  }
+  function previewCmd(c, name) {
+    const fall = previewWorker().fall_st, falling = fall && fall !== "none";
+    let msg;
+    if (c === "heat") { pvGo(P_REST, true); msg = "heat strain on for 60 s, or until Clear"; }
+    else if (c === "clear") { pvGo(P_REST); msg = "back to the normal loop"; }
+    else {
+      const body = JSON.parse(c);
+      if (body.cmd === "vibrate") { buzzUntil = Date.now() + 2500; msg = "band buzzed"; }
+      else if (body.action === "cancel") { if (falling) { pvGo(P_REST); msg = "fall cancelled (I'm OK)"; } else msg = "nothing to cancel"; }
+      else if (falling) msg = "a fall check is already running";
+      else { pvGo(P_COUNTDOWN); msg = "fall detected, countdown started"; }
+    }
+    setRes("Preview · " + name + ": " + msg + ". Scripted, nothing sent.");
+    addLog("Preview · " + name + ": " + msg + " (scripted)", "var(--amber)");
+  }
+
+  const ago = (s) => (s == null ? "never" : s < 90 ? Math.round(s) + " s" : s < 5400 ? Math.round(s / 60) + " min"
+    : s < 172800 ? (s / 3600).toFixed(1) + " h" : (s / 86400).toFixed(1) + " days");
+  const age = (s) => (s == null ? "" : s < 1.5 ? "now" : ago(s));   // a part's freshness
+  // which source the page draws: the band itself (live, or online in its own DEMO mode, or a hub --sim device),
+  // else the scripted preview with the reason
+  function pickMode() {
+    if (cur && cur.online) return cur.simulated ? "simdev" : cur.demo ? "demo" : "live";
+    if (liveOff) return "simonly";
+    if (!live.connected) return Date.now() - T0 < 4000 ? "connecting" : "nohub";
+    return cur ? "offline" : "noband";
+  }
+  const PV_TAG = { offline: "band offline", nohub: "hub not reachable", noband: "no band on the hub", simonly: "simulated only", connecting: "connecting to the hub" };
+  function resHint(m) {
+    const dev = cur ? cur.dev : "The band";
+    return m === "offline" ? dev + " is offline: the buttons play the scripted preview (nothing is sent) until it is back."
+      : m === "nohub" ? "Hub not reachable: the buttons play the scripted preview. Start the hub to use the real band."
+      : m === "noband" ? "No real band on the hub: the buttons play the scripted preview. Connect one (USB: hub.py --serial COMx, Wi-Fi: run-wifi.ps1)."
+      : m === "simonly" ? "Simulated only mode: real-band buttons off, they play the scripted preview."
+      : m === "connecting" ? "Connecting to the hub …"
+      : m === "demo" ? dev + " is in its DEMO mode (virtual worker): Clear scenario turns it off."
+      : m === "simdev" ? dev + " is a simulated band (hub --sim), not a real band." : "";
+  }
+
+  const off = getComputedStyle(document.documentElement).getPropertyValue("--off").trim() || "#6C7079";
+  const f = (v, n, u) => (v == null ? "--" : v.toFixed(n) + (u || ""));
+  const POSE = { stand: "standing", sit: "sitting", lie: "lying" };
+  const WORK = { hammer: "hammering", carry: "carrying a box" };   // telemetry work_task (the band's site-task rules)
+  const isDemo = (x, k) => !!(x && x.demo && x.demo.sim && x.demo.sim.includes(k));   // a virtual-worker value
+  // the PPG heart rate in words: trusted (quality >= 0.6 and low motion), moving, weak signal
+  const hrWord = (x) => (x.hr_ok === true ? "trusted" : x.hr_ok === false ? (x.hr_q != null && x.hr_q >= 0.6 ? "moving" : "weak signal") : "");
+  // help raised by the band button (2 clicks = SOS), not by a fall: the telemetry went straight from no fall to help
+  // (a fall always counts down first), or the last help event, newer than the last fall event, says "button". The
+  // help event comes up to 2 s before the telemetry with fall_st help, so the SOS shows from the event on.
+  const fsPrev = {}, fsJump = {};
+  function sosByButton(x) {
+    if (!x || !x.dev) return false;
+    if (fsJump[x.dev]) return true;
+    const L = lastEv[x.dev] || {}, h = L.help;
+    return !!(h && h.detail === "button" && (!L.fall || h.t >= L.fall.t));
+  }
+  // what the band screen says (approximate)
+  function oledText(x, fall, st, sos) {
+    return fall === "countdown" ? "FALL? press 1 = OK  " + (x.fall_left_s ?? "") + "s" : fall === "help" ? (sos ? "SOS: 2 clicks - help sent" : "SOS - help is coming")
+      : fall === "check" ? "checking ..." : st === "break" ? "TAKE A BREAK - shade + water"
+      : x.state === "removed" ? "Air " + f(x.amb, 1) + "  Act --  Skin " + f(x.skin, 1)
+      : "Air " + f(x.amb, 1) + " Skin " + f(x.skin, 1) + "  1=OK 2=SOS";
+  }
+  // "Sense" on a real band: the parts that measured it
+  function senseParts(x) {
+    const p = [];
+    if (x.hr != null) p.push(isDemo(x, "hr") ? "heart rate " + Math.round(x.hr) + " (DEMO)" : "MAX30102 " + Math.round(x.hr) + " bpm" + (hrWord(x) ? " (" + hrWord(x) + ")" : ""));
+    else if (x.sensors && x.sensors.ppg) p.push(x.state === "removed" ? "MAX30102 off skin" : "MAX30102 no pulse");
+    if (x.skin != null) p.push(isDemo(x, "skin") ? "skin " + x.skin.toFixed(1) + "° (DEMO)" : "NTC " + x.skin.toFixed(1) + "°");
+    if (x.amb != null) p.push("DHT20 " + x.amb.toFixed(1) + "°" + (x.rh != null ? " " + Math.round(x.rh) + " %" : ""));
+    const mv = WORK[x.work_task] || POSE[x.pose] || x.task || x.act_lvl;
+    if (mv) p.push("LIS3DH " + mv);
+    if (x.sun != null) p.push("light: " + (x.sun ? "sun" : "shade"));
+    return (x.state === "removed" ? "band off the arm: " : "") + (p.join(" · ") || "no data");
+  }
+
+  // ---- Parts on the band: one card per physical part of the kit band (kimurasaika-mit/docs/HOW-IT-WORKS.md section 2)
+  // [id, name, model (short: the card's top line), what it is (the card's tooltip)]
+  const PARTS = [
+    ["hr", "Heart rate", "MAX30102 · 0x57", "MAX30102 PPG heart-rate sensor, I2C 0x57"], ["skin", "Skin temp", "100k NTC · D8", "100k NTC thermistor on pin D8, against the skin"],
+    ["air", "Air", "DHT20 · 0x38", "Grove DHT20 air temperature + humidity, I2C 0x38"], ["imu", "Motion", "LIS3DH · 0x19", "LIS3DHTR accelerometer, I2C 0x19: activity, task, falls"],
+    ["light", "Light", "Grove light sensor · A0", "Grove light sensor on A0: sun or shade, the sun timer"], ["btn", "Button", "D9", "External button on D9"],
+    ["vib", "Motor + buzzer", "D7 · A3", "Coin vibration motor on D7 and the buzzer"], ["oled", "Screen", "OLED · 0x3C", "SSD1306 OLED 128x64, I2C 0x3C"],
+    ["link", "Link", "to the hub", "USB serial or Wi-Fi (MQTT) to the hub"], ["est", "Estimates", "not a part", ""],
+  ];
+  $("pGrid").innerHTML = PARTS.map(([id, name, model, what]) => `<div class="p" id="p-${id}"${what ? ` title="${esc(what)}"` : ""}><div class="pt"><i></i><b>${esc(name)}</b><em>${esc(model)}</em><time></time></div>`
+    + `<div class="pn"><b>--</b><span></span></div><div class="px">${id === "vib" ? '<button class="mini" type="button" data-c=\'{"cmd":"vibrate","pattern":"test"}\'>Buzz test</button>' : ""}<span></span></div></div>`).join("");
+  const partEl = {};
+  for (const [id] of PARTS) {
+    const el = $("p-" + id);
+    partEl[id] = { el, model: el.querySelector("em"), time: el.querySelector("time"), v: el.querySelector(".pn>b"), q: el.querySelector(".pn>span"),
+      x: el.querySelector(".px"), xs: el.querySelector(".px>span"), spark: "", model0: el.querySelector("em").textContent };
+  }
+  $("p-est").title = "Core temp and WBGT are estimates, not measurements. WBGT needs a globe thermometer: the kit band has none, so it is not measured.";
+  const CC = { ok: "var(--mint)", warn: "var(--amber)", off: "var(--off)", bad: "var(--red)" };
+  // one card: c = ok | warn | off | bad, v = value, q = what it means (qc: g / a / r colour), spark = a small svg after it,
+  // x = detail (html), xw = the detail is a warning
+  function setPart(id, o) {
+    const P = partEl[id];
+    P.el.style.setProperty("--c", CC[o.c] || CC.off);
+    const model = o.model ?? (mode === "simdev" && id !== "est" ? "simulated" : P.model0);   // hub --sim: said in the head line
+    if (P.model.textContent !== model) P.model.textContent = model;
+    P.time.textContent = o.age || "";
+    const v = o.v ?? "--";
+    if (P.v.textContent !== v) P.v.textContent = v;
+    if (P.q.textContent !== (o.q || "")) P.q.textContent = o.q || "";
+    if (P.q.className !== (o.qc || "")) P.q.className = o.qc || "";
+    if (P.spark !== (o.spark || "")) {
+      P.spark = o.spark || "";
+      while (P.q.nextSibling) P.q.nextSibling.remove();
+      if (P.spark) P.q.insertAdjacentHTML("afterend", P.spark);
+    }
+    const x = o.x || "";
+    if (P.xs.innerHTML !== x) { P.xs.innerHTML = x; P.xs.title = P.xs.textContent; }
+    P.x.classList.toggle("w", !!o.xw);
+  }
+  const meter = (v, tick, col) => `<span class="meter" style="--c:${col || "var(--mint)"}"><s style="width:${Math.round(Math.max(0, Math.min(1, v)) * 100)}%"></s>${tick != null ? `<u style="left:${tick * 100}%"></u>` : ""}</span>`;
+  // a tiny line of the last ~2 min of the band's 2 s messages: the value really moves
+  function spark(dev, k) {
+    const h = hist[dev];
+    const v = h ? h.rows.map((r) => r[k]).filter((x) => typeof x === "number") : [];
+    if (v.length < 3) return "";
+    let lo = Math.min(...v), hi = Math.max(...v);
+    if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
+    const pts = v.map((y, i) => (i * 54 / (v.length - 1)).toFixed(1) + "," + (13 - (y - lo) / (hi - lo) * 11).toFixed(1)).join(" ");
+    return `<svg width="56" height="14" viewBox="-1 0 56 14" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(--c,var(--mint))" stroke-width="1.4" stroke-linejoin="round" opacity=".8"/></svg>`;
+  }
+  function wifiBars(rssi) {
+    const n = rssi == null ? 0 : rssi >= -55 ? 4 : rssi >= -65 ? 3 : rssi >= -75 ? 2 : 1;
+    return `<svg width="20" height="14" viewBox="0 0 20 14" role="img" aria-label="${n} of 4 bars">` + [0, 1, 2, 3].map((i) =>
+      `<rect x="${i * 5}" y="${10 - i * 3}" width="3.4" height="${4 + i * 3}" rx="1" fill="${i < n ? "var(--c,var(--mint))" : "rgba(255,255,255,.15)"}"/>`).join("") + "</svg>";
+  }
+  function accBars(a) {   // the 2 s mean accelerometer vector x, y, z: about -1 .. 1 g per bar
+    return `<svg width="42" height="14" viewBox="0 0 42 14" aria-hidden="true" style="vertical-align:middle;margin:-2px 6px 0 0">` + a.map((g, i) => {
+      const h = Math.max(1, Math.min(7, Math.abs(g) / 1.1 * 7));
+      return `<rect x="${i * 14 + 2}" y="${g >= 0 ? 7 - h : 7}" width="9" height="${h}" rx="1.5" fill="var(--c,var(--mint))" opacity=".85"/>`;
+    }).join("") + `<path d="M0 7H42" stroke="rgba(255,255,255,.2)"/></svg>`;
+  }
+  const FLAG = { hr_range: "heart rate out of range", hr_spike: "heart rate jumped", hr_stuck: "heart rate stuck", skin_range: "skin temp out of range",
+    skin_spike: "skin temp jumped", skin_stuck: "skin temp stuck", air_range: "air out of range", air_spike: "air jumped", imu_stuck: "accelerometer stuck (same samples 60 s)" };
+  const flagsOf = (x, pre) => (x.check || []).filter((k) => k.startsWith(pre));
+  const flagTxt = (fl) => "Sensor check: " + fl.map((k) => FLAG[k] || k).join(", ");
+  const PRESS = { alarm_ack: "OK on alarm", fall_cancel: "Cancelled a fall", help: "SOS", help_clear: "Help cleared" };
+  const PRESS_Q = { alarm_ack: (d) => (d || "the") + " alarm stopped", fall_cancel: () => "I'm OK", help: () => "2 clicks, help sent", help_clear: () => "held 3 s" };
+  const calibTxt = (c) => (Array.isArray(c) ? c.join(", ") : c && typeof c === "object" ? Object.keys(c).filter((k) => c[k]).join(", ") : String(c));
+
+  // the band's last full status (fw, io, calib) saved in this browser: once a Wi-Fi band is offline the hub keeps
+  // only its MQTT Last Will {online:false}, so after a reload the offline cards still say what was fitted
+  let infoKeep = {};
+  try { infoKeep = JSON.parse(localStorage.getItem("sf-band-info") || "{}") || {}; } catch (e) {}
+  function keepInfo(w) {
+    if (!w || !w.dev || w.simulated || !(w.io || w.fw)) return;
+    const k = infoKeep[w.dev], t = Date.now() - (w.status_seen_s || 0) * 1000;
+    const v = { fw: w.fw || null, io: w.io || null, calib: w.calib ?? null, t };
+    if (k && JSON.stringify([k.fw, k.io, k.calib]) === JSON.stringify([v.fw, v.io, v.calib]) && t - k.t < 300000) return;
+    infoKeep[w.dev] = v;
+    try { localStorage.setItem("sf-band-info", JSON.stringify(infoKeep)); } catch (e) {}
+  }
+  const PART_NAME = { hr: "MAX30102", skin: "NTC", air: "DHT20", imu: "LIS3DH", light: "light sensor", btn: "button", vib: "motor + buzzer", oled: "OLED", link: "link" };
+
+  // P = the real band (live, demo, hub --sim, or offline = its last report: stale, every dot grey); null = no band
+  function partsRender(real, P, stale) {
+    const has = !!P, now = Date.now();
+    const L = (P && lastEv[P.dev]) || {};
+    // offline after a reload: fw / io from the status saved in this browser, or fw from the band's boot event;
+    // else the cards say the status was not kept
+    let kept = "";
+    if (has && stale && !P.io && !P.fw) {
+      const k = infoKeep[P.dev], bootFw = L.boot && /\bfw (\S+)/.exec(L.boot.detail || "");
+      if (k) { P = Object.assign({}, P, { io: k.io, fw: k.fw, calib: P.calib ?? k.calib, status_seen_s: (now - k.t) / 1000 }); kept = "browser"; }
+      else { if (bootFw) P = Object.assign({}, P, { fw: bootFw[1] }); kept = "none"; }
+    }
+    const sens = (P && P.sensors) || {}, io = (P && P.io) || null;
+    const tAge = P ? age(P.seen_s) : "";
+    const C = (k) => (!has || stale ? "off" : k);
+    const evAge = (e) => (e ? age((now - e.t) / 1000) : "");
+    const offArm = has && P.state === "removed";   // taken off: no body readings, not a broken part
+    // answering = fitted and sending values (a weak heart-rate signal still answers: its quality is said apart);
+    // A[part] = true answering, false fitted but silent, null not fitted
+    const A = { link: true };
+    // heart rate: MAX30102 (bpm, quality hr_q, trusted = hr_ok)
+    if (!has) setPart("hr", { v: "--", q: "bpm + signal quality" });
+    else if (isDemo(P, "hr")) {
+      A.hr = sens.ppg === false ? null : P.hr_q != null;
+      setPart("hr", { c: C("warn"), age: tAge, v: f(P.hr, 0) + " bpm", q: "DEMO value, not measured", qc: "a", x: "no PPG reading: the band's virtual worker" });
+    } else if (sens.ppg === false) { A.hr = null; setPart("hr", { c: C("off"), age: tAge, v: "not fitted", q: "no PPG at boot", x: "" }); }
+    else {
+      const fl = flagsOf(P, "hr_"), w = hrWord(P), q = P.hr_q;
+      A.hr = P.hr != null || q != null || offArm;
+      setPart("hr", { c: C(fl.length || !P.hr_ok ? "warn" : "ok"), age: tAge,
+        v: P.hr != null ? Math.round(P.hr) + " bpm" : "--", q: offArm ? "off the arm" : P.hr == null ? "no pulse / off skin" : w === "moving" ? "moving: not trusted" : w,
+        qc: P.hr_ok ? "g" : P.hr != null ? "a" : "", spark: spark(P.dev, "hr"),
+        x: fl.length ? esc(flagTxt(fl)) : q != null ? meter(q, 0.6, q >= 0.6 ? "var(--mint)" : "var(--amber)") + "<span>quality " + q.toFixed(2) + " (trusted ≥ 0.6, still)</span>" : "",
+        xw: fl.length > 0 });
+    }
+    // skin: 100k NTC on D8
+    if (!has) setPart("skin", { v: "--", q: "on the upper arm" });
+    else {
+      const fl = flagsOf(P, "skin_"), dm = isDemo(P, "skin"), none = sens.skin === false && !dm;
+      A.skin = sens.skin === false ? null : P.skin != null;
+      setPart("skin", { c: C(none ? "off" : P.skin == null || fl.length || dm ? "warn" : "ok"), age: tAge,
+        v: none ? "not fitted" : f(P.skin, 1, " °C"), q: dm ? "DEMO value, not measured" : P.skin == null ? "no reading" : offArm ? "off the arm" : "on the upper arm", qc: dm ? "a" : "",
+        spark: dm ? "" : spark(P.dev, "skin"), x: fl.length ? esc(flagTxt(fl)) : offArm && !dm ? "<span>cooling toward the air temp</span>" : "", xw: fl.length > 0 });
+    }
+    // air: DHT20 (temperature, humidity) and the heat index from both
+    if (!has) setPart("air", { v: "--", q: "air temp + humidity" });
+    else {
+      const fl = flagsOf(P, "air_"), lim = SafeFlowLive.HI_LIMIT_C, hot = P.hi != null && P.hi >= lim;
+      A.air = sens.amb === false ? null : P.amb != null;
+      setPart("air", { c: C(sens.amb === false ? "off" : P.amb == null || fl.length ? "warn" : "ok"), age: tAge,
+        v: sens.amb === false ? "not fitted" : f(P.amb, 1, " °C"), q: P.rh != null ? Math.round(P.rh) + " %RH" : "", spark: spark(P.dev, "amb"),
+        x: fl.length ? esc(flagTxt(fl)) : P.hi != null ? "<span>heat index " + P.hi.toFixed(1) + "° · " + (hot ? "above" : "under") + " the " + lim + "° limit</span>" : "", xw: fl.length > 0 || hot });
+    }
+    // motion: LIS3DH (activity level, task, the 2 s mean acceleration; posture and tilt when the firmware sends them)
+    if (!has) setPart("imu", { v: "--", q: "activity + falls" });
+    else {
+      const fl = flagsOf(P, "imu_"), a = Array.isArray(P.acc) && P.acc.length === 3 && P.acc.every((x) => typeof x === "number") ? P.acc : null;
+      const g = a ? Math.hypot(a[0], a[1], a[2]) : null, falling = !!P.fall_st && P.fall_st !== "none" && !(P.fall_st === "help" && sosByButton(P));
+      const pose = POSE[P.pose] || (P.pose === "unknown" ? "posture unknown" : ""), work = WORK[P.work_task] || "";
+      const q = falling ? "fall " + P.fall_st + (P.fall_left_s != null ? " " + P.fall_left_s + " s" : "")
+        : (work ? [work, P.task] : pose ? [pose, P.task] : [P.task, P.act != null ? P.act.toFixed(2) + " g" : ""]).filter(Boolean).join(" · ");
+      const cal = P.calib != null ? "calibrated: " + calibTxt(P.calib) : L.calib ? "calibrated " + evAge(L.calib) + " ago" + (L.calib.detail ? " (" + L.calib.detail + ")" : "") : "";
+      const l2 = [P.tilt != null ? "tilt " + Math.round(P.tilt) + "°" : "", cal].filter(Boolean).join(" · ");   // 2nd line when it does not fit
+      A.imu = sens.imu === false ? null : !!(a || P.act_lvl != null || P.act != null);
+      setPart("imu", { c: C(sens.imu === false ? "off" : fl.length || (!a && P.act_lvl == null) ? "warn" : "ok"), age: tAge,
+        v: sens.imu === false ? "not fitted" : P.act_lvl || "--", q, qc: falling ? "r" : "", spark: spark(P.dev, "act"),
+        x: fl.length ? esc(flagTxt(fl)) : a || l2 ? '<span class="two">' + (a ? '<span title="x, y, z: the 2 s mean acceleration in g (sensor axes); then its size |a|, about 1 g at rest">' + accBars(a) + "x " + a[0].toFixed(2) + " y " + a[1].toFixed(2) + " z " + a[2].toFixed(2) + " · " + g.toFixed(2) + " g</span>" : "")
+          + (l2 ? "<span>" + esc(l2) + "</span>" : "") + "</span>" : "",
+        xw: fl.length > 0 });
+    }
+    // light: Grove light sensor (relative mV, sun / shade, hot-sun minutes against the limit for the work level;
+    // 15 shade minutes in a row reset them)
+    if (!has) setPart("light", { v: "--", q: "sun / shade timer" });
+    else if (sens.light === false) { A.light = null; setPart("light", { c: C("off"), age: tAge, v: "not fitted", q: "no sun timer" }); }
+    else {
+      const sl = P.sun_lim, sm = P.sun_min, over = sm != null && sl != null && sm >= sl;
+      A.light = P.light != null || offArm;
+      const l1 = sm != null && sl ? meter(sm / sl, null, over ? "var(--amber)" : "var(--mint)") + sm + "/" + sl + " sun min"
+        + (P.sun === false ? "" : over ? " · go to the shade" : " · " + (sl - sm) + " left") : "";
+      const l2 = sm && P.sun === false ? "resets after 15 min in the shade" : "";
+      setPart("light", { c: C(P.light == null ? "warn" : "ok"), age: tAge, v: P.light != null ? Math.round(P.light) + " mV" : "--",
+        q: P.sun == null ? (offArm ? "band off the arm" : "no reading") : P.sun ? "in the sun" : "shade", qc: P.sun ? "a" : P.sun === false ? "g" : "",
+        spark: spark(P.dev, "light"),
+        x: l1 ? '<span class="two"><span>' + l1 + "</span>" + (l2 ? "<span>" + l2 + "</span>" : "") + "</span>" : "",
+        xw: over && P.sun !== false });
+    }
+    // button D9: the last press and what it did
+    const pr = L.press, ioOk = (k) => (io ? io[k] === true : null), btnHelp = "<span>1 click OK · 2 clicks SOS · hold 3 s clear</span>";
+    const notKept = kept === "none" ? "status not kept" : "";
+    if (!has) setPart("btn", { v: "--", x: btnHelp });
+    else {
+      A.btn = ioOk("button") === false ? null : io ? io.button === true : !!pr;
+      setPart("btn", { c: C(ioOk("button") === false ? "off" : "ok"), age: evAge(pr),
+        v: ioOk("button") === false ? "not fitted" : pr ? PRESS[pr.ev] : "no press yet", q: pr ? PRESS_Q[pr.ev](pr.detail) : io ? "fitted" : notKept, qc: pr && pr.ev === "help" ? "r" : "",
+        x: btnHelp });
+    }
+    // coin motor D7 + buzzer: the last buzz. Buzz test = the band when it is online, else the scripted preview
+    const bz = L.buzz, noVib = ioOk("vib") === false && ioOk("buzzer") === false;
+    const bzX = "<span>" + (real ? (now < buzzUntil ? "buzzing now" : mode === "simdev" ? "buzzes the simulated band" : "buzzes the real band") : "preview only, nothing sent") + "</span>";
+    if (!has) setPart("vib", { v: "--", x: bzX });
+    else {
+      A.vib = noVib ? null : io ? !!(io.vib || io.buzzer) : !!bz;
+      setPart("vib", { c: C(noVib ? "off" : "ok"), age: evAge(bz), v: noVib ? "not fitted" : bz ? bz.detail || "buzz" : "no buzz yet",
+        q: bz ? PAT[bz.detail] || "" : io ? [io.vib ? "motor" : "", io.buzzer ? "buzzer" : ""].filter(Boolean).join(" + ") + " fitted" : notKept, x: bzX });
+    }
+    // OLED: found at boot; what it shows (approximate)
+    if (!has) setPart("oled", { v: "--" });
+    else {
+      A.oled = ioOk("oled") === false ? null : io ? io.oled === true : false;
+      setPart("oled", { c: C(ioOk("oled") === false ? "off" : io ? "ok" : "warn"), age: P.status_seen_s != null ? age(P.status_seen_s) : "",
+        v: ioOk("oled") === false ? "not found" : io ? "found" : "--", q: io ? (kept === "browser" ? "last status, saved here" : "at boot") : notKept || "no status yet",
+        x: io && io.oled ? "<code>" + esc(oledText(P, P.fall_st, P.status, sosByButton(P))) + "</code>"
+          : notKept ? "<span>the hub drops it once the band is offline</span>" : "" });
+    }
+    // link: USB (serial) or Wi-Fi (MQTT, signal bars from rssi); fw, uptime. Never the band's IP.
+    if (!has) setPart("link", { model: "to the hub", v: "--" });
+    else {
+      const via = /^serial/.test(P.link || "") ? "usb" : /^mqtt/.test(P.link || "") ? "wifi" : /^sim/.test(P.link || "") ? "sim" : P.rssi != null ? "wifi" : "usb";
+      const up = P.uptime_s != null && !stale ? ago(P.uptime_s) : null;   // offline: no uptime (it stopped)
+      setPart("link", { c: C("ok"), age: tAge, model: via === "usb" ? "serial over the USB cable" : via === "wifi" ? "MQTT to the hub" : "hub --sim process",
+        v: via === "usb" ? "USB" : via === "wifi" ? "Wi-Fi" : "sim", spark: via !== "sim" && P.rssi != null ? wifiBars(P.rssi) : "",
+        q: P.rssi != null ? P.rssi + " dBm" + (via === "usb" ? " Wi-Fi" : "") : via === "usb" ? "no Wi-Fi" : "",
+        x: "<span>" + esc([P.fw ? "fw " + P.fw : notKept ? "fw not kept" : "", up ? "up " + up : "", P.bat_v != null ? "battery " + P.bat_v.toFixed(2) + " V" : "battery not wired"].filter(Boolean).join(" · ")) + "</span>" });
+    }
+    // estimates (not parts): core temp from heart rate + work; WBGT needs a globe thermometer
+    if (!has) setPart("est", { v: "--", x: '<b class="est">ESTIMATED</b>' });
+    else setPart("est", { c: C(P.core != null ? "ok" : "off"), age: tAge, v: "Core " + f(P.core, 1, "°"), q: isDemo(P, "core") ? "DEMO, not measured" : "", qc: "a",
+      x: '<b class="est">ESTIMATED</b> · ' + (P.wbgt != null ? "WBGT " + P.wbgt.toFixed(1) + "° (estimated)" : "WBGT not measured") });
+    // the head line and the tab badge: parts answering of the parts fitted, then what to know (signal, off the arm)
+    const ids = Object.keys(PART_NAME), fit = ids.filter((k) => A[k] !== null), n = fit.filter((k) => A[k]).length;
+    const notes = [];
+    if (has) {
+      const silent = fit.filter((k) => !A[k]).map((k) => PART_NAME[k]), nofit = ids.filter((k) => A[k] === null).map((k) => PART_NAME[k]);
+      if (silent.length) notes.push("no answer: " + silent.join(", "));
+      if (offArm) notes.push("band off the arm");
+      else if (A.hr && !isDemo(P, "hr") && P.hr_ok !== true) notes.push(P.hr == null ? "HR: no pulse" : P.hr_q != null && P.hr_q >= 0.6 ? "HR: moving, not trusted" : "HR signal weak");
+      if (nofit.length) notes.push(nofit.join(", ") + " not fitted");
+      const nf = (P.check || []).length;
+      if (nf) notes.push(nf + " sensor check warning" + (nf > 1 ? "s" : ""));
+    }
+    const dev = P ? P.dev : "", of = n + " of " + fit.length + (fit.length < ids.length ? " fitted" : "") + " parts answering";
+    $("pHead").innerHTML = mode === "live" ? "<b>Live from " + esc(dev) + "</b> · " + of + notes.map((t) => " · " + esc(t)).join("")
+      : mode === "demo" ? "<b>" + esc(dev) + " in DEMO mode</b>: real parts; " + esc((P.demo && P.demo.sim || []).join(", ") || "core") + " from the virtual worker (marked DEMO)"
+      : mode === "simdev" ? "<b>SIMULATED band (hub --sim)</b>: not real parts"
+      : has ? "<b>Real band " + esc(dev) + " " + (mode === "nohub" ? "not reachable" : "offline") + "</b> · last report " + ago(P.seen_s) + " ago, not live · left: scripted preview"
+      : mode === "connecting" ? "Connecting to the hub …" : mode === "simonly" ? "<b>Simulated only</b> (Data menu): real bands are off, so no part values"
+      : mode === "nohub" ? "<b>Hub not reachable</b>: no part values" : "<b>No band on the hub</b>: the kit's parts, no values. They fill in when a band is online.";
+    $("partsN").textContent = mode === "live" || mode === "demo" ? n + "/" + fit.length : mode === "simdev" ? "sim" : has ? "offline" : "";
+  }
+
+  function render() {
+    const was = mode;
+    mode = pickMode();
+    const real = mode === "live" || mode === "demo" || mode === "simdev";   // the band's own messages drive the page
+    if (!real && (!was || was === "live" || was === "demo" || was === "simdev")) { pvGo(P_REST); pvLast = null; }   // the preview starts from the top
+    const w = real ? cur : previewWorker();   // stage, band screen and the flow
+    const d = w;                              // the tiles too: the band's values or the scripted preview's, never mixed
+    const st = w.status;
+    // SOS by 2 clicks: no fall, the worker may stand. From the help event on (status fell, fall_st still none until
+    // the next telemetry), so it never shows as a fall first
+    const sosBtn = real && sosByButton(w) && (w.fall_st === "help" || (st === "fell" && (!w.fall_st || w.fall_st === "none")));
+    // help just sent after a fall (its event too comes before the telemetry): the band is past the countdown
+    const Lh = (real && lastEv[w.dev]) || {};
+    const helpNew = !!(Lh.help && Date.now() - Lh.help.t < 10000 && (!Lh.fall || Lh.help.t >= Lh.fall.t));
+    const fall = sosBtn || (real && st === "fell" && helpNew && w.fall_st === "countdown") ? "help" : w.fall_st;
+    const offArm = real && w.state === "removed" && st === "ok";   // band taken off: live, but no body readings
+    stage.style.setProperty("--st", real ? (offArm ? COL.close_call : COL[st]) : off);   // no live data: grey, never a green OK
+    document.documentElement.style.setProperty("--st", real ? (offArm ? COL.close_call : COL[st]) : "#FFC233");  // the flow: amber = scripted
+    document.body.classList.toggle("pv", !real);
+    document.body.classList.toggle("stale", !real && !!cur);
+    const downish = (st === "fell" || fall === "check") && !sosBtn;
+    const pose = real && !downish ? w.pose : null;           // the band's posture (when its firmware sends pose)
+    stage.classList.toggle("down", downish);
+    stage.classList.toggle("lie", pose === "lie");
+    stage.classList.toggle("sit", pose === "sit");
+    stage.classList.toggle("sos", fall === "help");
+    stage.classList.toggle("pulse", real && st !== "ok");
+    stage.classList.toggle("walk", pose !== "sit" && pose !== "lie" && (st === "ok" || st === "break") ? /walking|fast/.test(w.task || "") || /moderate|heavy/.test(w.act_lvl || "") : false);
+    stage.classList.toggle("buzz", Date.now() < buzzUntil || w.fall_st === "countdown");
+    stage.classList.toggle("preview", !real);
+    stage.classList.toggle("tagged", mode === "demo" || mode === "simdev");
+    if (v3d) v3d.set(w, { buzz: Date.now() < buzzUntil, tint: real && !offArm ? null : "off", sos: sosBtn ? "button" : null });
+    $("who").textContent = cur ? cur.label + " · " + cur.dev : real ? w.label : "Live band";
+    const seen = cur ? ago(cur.seen_s) : "";
+    $("sub").textContent = mode === "live" ? (offArm ? "live · band off the arm" : "live from the band") + " · last message " + seen + " ago"
+      : mode === "demo" ? "band online · in its DEMO mode"
+      : mode === "simdev" ? "simulated band (hub --sim)"
+      : mode === "offline" ? "band offline · last seen " + seen + " ago"
+      : mode === "nohub" ? "hub not reachable" + (cur ? " · last reading " + seen + " ago" : "")
+      : mode === "noband" ? "hub up, no band connected yet"
+      : mode === "simonly" ? "Data: Simulated only (real bands off)" : "connecting to the hub …";
+    // the big status = the real band only; the scripted state goes in the PREVIEW label under it
+    const stText = (x) => (x.fall_st === "check" ? "Checking a fall" : SafeFlowLive.STATUS_TEXT[x.status]);
+    if (real) {
+      $("stTxt").textContent = sosBtn ? "SOS" : offArm ? "Band off the arm" : stText(w);
+      $("stWhy").textContent = (mode === "demo" ? "DEMO: " : mode === "simdev" ? "SIMULATED: " : "") + (sosBtn ? "button pressed twice, help sent" : offArm ? "taken off: no body readings" : w.reason);
+    } else {
+      $("stTxt").textContent = { offline: "Band offline", nohub: "Hub not reachable", noband: "No band", simonly: "Simulated only", connecting: "Connecting …" }[mode];
+      $("stWhy").textContent = mode === "offline" ? "last seen " + seen + " ago · no live data"
+        : mode === "nohub" ? "no live data · retrying" : mode === "noband" ? "waiting for a band on the hub"
+        : mode === "simonly" ? "real bands are off in Data" : "";
+    }
+    if (real) {
+      $("pvTag").textContent = mode === "demo" ? "BAND DEMO MODE: virtual worker" : mode === "simdev" ? "SIMULATED band (hub --sim)" : "";
+      $("pvNow").textContent = mode === "demo" ? "values from the band's demo, not measured" + (cur.demo && cur.demo.sim && cur.demo.sim.length ? " (" + cur.demo.sim.join(", ") + ")" : "") : "not a real band";
+      $("pvNow").style.color = "";
+    } else {
+      $("pvTag").textContent = "PREVIEW: " + PV_TAG[mode] + ", scripted demo";
+      $("pvNow").textContent = "Scripted now: " + stText(w) + (w.status === "ok" && w.fall_st === "none" ? "" : " · " + w.reason);
+      $("pvNow").style.color = st === "ok" ? "" : COL[st];   // a scripted OK is never shown green
+    }
+    $("oled").title = real ? "What the band screen says (approximate)" : "Scripted band screen (preview, not from a band)";
+    $("demoH").textContent = mode === "simdev" ? "Demo on the simulated band (hub --sim)" : real ? "Demo on the real band" : "Demo: scripted preview (nothing is sent)";
+    $("noteDemo").hidden = !real;   // "the heat scenario runs the band's demo mode": only true with a real band
+    if (mode !== resMode) {   // the mode hint; a button result from just before stays in front of it
+      // (but not a preview result once the real band is back: it would sit under "Demo on the real band")
+      const keep = Date.now() - resT < 6000 && !(real && /^Preview/.test(resText));
+      resMode = mode;
+      $("res").textContent = [lookNote, keep ? resText : "", resHint(mode)].filter(Boolean).join(" ");
+    }
+
+    // the tiles: the real band's values, or the scripted preview's (labelled PREVIEW), never both
+    const cap = $("cap");
+    cap.style.setProperty("--c", mode === "live" ? "var(--mint)" : real ? "var(--amber)" : "var(--off)");
+    cap.lastChild.textContent = mode === "live" ? "Live from " + cur.dev + (offArm ? " · band off the arm" : " · updated " + seen + " ago")
+      : mode === "demo" ? "From " + cur.dev + " in DEMO mode: virtual worker values, not measured"
+      : mode === "simdev" ? "From " + cur.dev + ": simulated band (hub --sim)"
+      : tab === "parts" ? (cur ? "Not live: " + cur.dev + "'s last report" : "No band: no values")
+      : "PREVIEW values: scripted, not from a band";
+    // the real band's last reading when it is offline: one small line, apart from the scripted tiles
+    const lr = !real && !!cur && tab === "overview";
+    $("lastReal").hidden = !lr;
+    if (lr) {
+      const vals = [cur.skin != null && "skin " + cur.skin.toFixed(1) + "°", cur.amb != null && "air " + cur.amb.toFixed(1) + "°" + (cur.rh != null ? " " + Math.round(cur.rh) + " %" : ""),
+        cur.hr != null && "HR " + Math.round(cur.hr), cur.act_lvl && "motion " + cur.act_lvl].filter(Boolean).join(", ") || "no values";
+      $("lastReal").textContent = "Real band's last reading, " + seen + " ago: " + vals;
+      $("lastReal").title = "Real band " + cur.dev + " " + (mode === "nohub" ? "not reachable" : "offline") + " · last reading " + seen + " ago: " + vals + " (not live)";
+    }
+    // a value from the band's demo virtual worker is never labelled as a sensor reading
+    // (a hub --sim band: "simulated")
+    const sim = mode === "simdev", offA = real && d.state === "removed";
+    const dmSmall = (id, k, normal) => { const dm = mode === "demo" && isDemo(d, k); $(id).classList.toggle("dm", dm || (sim && k !== "core")); if (dm) $(id).innerHTML = 'DEMO<i class="x"> value</i>, not measured'; else normal(); };
+    $("mSkin").textContent = f(d.skin, 1, "°");
+    dmSmall("mSkinS", "skin", () => ($("mSkinS").textContent = sim ? "simulated" : offA ? "NTC · off the arm" : "NTC on the arm"));
+    $("mCore").textContent = f(d.core, 1, "°");
+    dmSmall("mCoreS", "core", () => ($("mCoreS").innerHTML = '<b class="est">ESTIMATED</b>'));
+    $("mHr").textContent = d.hr != null ? Math.round(d.hr) : "--";
+    dmSmall("mHrS", "hr", () => ($("mHrS").textContent = d.hr != null ? "bpm" + (sim ? " · simulated" : real && hrWord(d) ? " · " + hrWord(d) : " · PPG")
+      : offA ? "band off the arm" : d.sensors && d.sensors.ppg ? "no pulse / off skin" : "PPG not fitted"));
+    $("mAct").textContent = d.act_lvl || "--";
+    $("mTask").textContent = WORK[d.work_task] ? WORK[d.work_task] + (d.task ? " · " + d.task : "")
+      : POSE[d.pose] ? POSE[d.pose] + (d.task ? " · " + d.task : "") : d.task ? "task: " + d.task : "accelerometer";
+    $("mAir").textContent = f(d.amb, 1, "°");
+    $("mRh").innerHTML = sim ? (d.rh != null ? esc(Math.round(d.rh)) + " %RH · " : "") + "simulated" : d.rh != null ? esc(d.rh) + ' %RH<i class="x"> (DHT20)</i>' : "DHT20";
+    $("mRh").classList.toggle("dm", sim);
+    const lim = SafeFlowLive.HI_LIMIT_C, hot = d.hi != null && d.hi >= lim;
+    $("mHi").textContent = f(d.hi, 1, "°");
+    $("tHi").classList.toggle("hot", hot);
+    $("mHiS").textContent = (hot ? "above limit " : "limit ") + lim + " °C";
+    // WBGT: the band's estimate (globe + air + RH), or "not measured" (wbgt null: e.g. no globe sensor)
+    const wbLim = d.wbgt_lim ?? 34, wbHot = d.wbgt != null && d.wbgt >= wbLim;
+    $("mWb").textContent = f(d.wbgt, 1, "°");
+    $("tWb").classList.toggle("hot", wbHot);
+    $("mWbS").innerHTML = d.wbgt != null ? '<b class="est">ESTIMATED</b>' + (wbHot ? " · above limit" : "") : "not measured";
+    $("tWb").title = d.wbgt != null ? "Estimated WBGT, limit " + wbLim + " °C (light work)"
+      : "Not measured: " + (d.sensors && d.sensors.globe === false ? "this band has no globe thermometer" : "no WBGT from the band") + ", so no estimate";
+    $("mSun").textContent = d.sun == null ? "--" : d.sun ? "sun" : "shade";
+    $("mLight").innerHTML = d.light != null ? Math.round(d.light) + " mV" + (d.sun_min != null ? '<i class="x"> · ' + d.sun_min + (d.sun_lim ? "/" + d.sun_lim : "") + " min</i>" : "")
+      : offA ? "off the arm" : d.sensors && d.sensors.light === false ? "no light sensor" : "light sensor";
+
+    // the flow (the scripted preview when there is no live band: the step titles say "No live data");
+    // on the real band it names the parts that did it
+    const parts = mode === "live" || mode === "demo";
+    const pre = real ? (mode === "simdev" ? "Simulated: " : "") : "Scripted: ";
+    const Lw = (parts && lastEv[w.dev]) || {};
+    const acked = !!(Lw.press && Lw.press.ev === "alarm_ack" && Date.now() - Lw.press.t < 8000);
+    const buzzP = Lw.buzz && Date.now() - Lw.buzz.t < 4000 ? Lw.buzz.detail : null;
+    $("t1").textContent = pre + (parts ? senseParts(w) : [w.skin != null && "skin " + w.skin.toFixed(1) + "°", w.amb != null && "air " + w.amb.toFixed(1) + "°", w.task && "motion " + w.task, w.sun != null && (w.sun ? "in sun" : "shade")].filter(Boolean).join(" · ") || "no data");
+    $("t2").textContent = pre + (fall === "check" ? (parts ? "LIS3DH: hard knock, " : "Hard knock: ") + "checking for a fall (" + (w.fall_left_s ?? "") + " s)"
+      : fall === "countdown" ? "Fall detected: " + (w.fall_left_s ?? "") + " s for the worker to cancel"
+      : fall === "help" ? (sosBtn ? "SOS: the button was pressed twice, help needed" : "No answer after the fall: help needed")
+      : st === "break" ? "Needs a break: " + w.reason : w.risk === "caution" ? "Early sign, " + w.reason
+      : "Normal, no heat strain" + (parts && w.sun_min != null && w.sun_lim ? " · sun timer " + w.sun_min + " of " + w.sun_lim + " min" : ""));
+    $("t3").textContent = pre + (parts
+      ? (fall === "countdown" ? "Buzzer + motor (D7) every second, OLED: FALL? press 1 = OK" : fall === "help" ? "OLED: SOS, buzzer + motor repeat; hold the button 3 s to clear"
+        : fall === "check" ? "Watching for movement (LIS3DH)" : acked ? "Worker pressed OK (button D9): alarm stopped"
+        : st === "break" ? "Motor D7 + buzzer: " + (w.risk || "") + " pattern, OLED: take a break" : w.risk === "caution" ? "Motor: 1 short buzz (caution), OLED: drink, shade soon"
+        : buzzP ? "Motor D7 + buzzer: " + (PAT[buzzP] || buzzP) : Date.now() < buzzUntil ? "Vibrating (motor D7)" : "Silent · OLED shows air + skin")
+      : (fall === "countdown" ? "Buzzer + vibration, screen: Fall? press 1 if OK" : fall === "help" ? "SOS on the screen, buzzer, help sent" : fall === "check" ? "Watching for movement" : st === "break" ? "Vibration (" + (w.risk || "") + " pattern), screen: take a break" : w.risk === "caution" ? "One short buzz (caution): drink, find shade soon" : Date.now() < buzzUntil ? "Vibrating" : "Silent"));
+    $("t4").textContent = pre + (fall === "help" ? "Alert to the site lead; the 2 nearest crew walk to help (3D site)" : fall === "countdown" ? "Site lead sees Fell down, waits for the cancel" : fall === "check" ? "Site lead sees Close call while the band checks" : st === "break" ? w.label + " goes to the top of Needs you" : "Counted as OK");
+    $("s1").classList.add("on");
+    $("s2").classList.toggle("on", st !== "ok" || !!fall && fall !== "none");
+    $("s3").classList.toggle("on", st !== "ok" || Date.now() < buzzUntil || acked);
+    $("s4").classList.toggle("on", st !== "ok");
+    $("oled").textContent = oledText(w, fall, st, sosBtn);
+    // the scripted steps in the timeline too, marked as preview
+    const pvKey = real ? null : stText(w);
+    if (pvKey && pvLast && pvKey !== pvLast) addLog("Preview · " + w.label + ": " + pvKey + (w.status === "ok" && fall === "none" ? "" : " (" + w.reason + ")") + " (scripted)", st === "ok" ? "var(--mute)" : COL[st]);
+    pvLast = pvKey;
+    // Parts on the band: the real band only (live, its DEMO mode, hub --sim; offline = its last report, greyed)
+    partsRender(real, cur, !real);
+  }
+
+  // once per band: the hub's last messages and events of this run (sparklines, last button press / buzz)
+  const hubUrl = () => (live.snapshot().hub.url || "").replace(/\/+$/, "");
+  function seedBand(dev) {
+    const h = hist[dev] = { rows: [], prev: null };
+    fetch(hubUrl() + "/api/history?dev=" + encodeURIComponent(dev) + "&limit=60", { cache: "no-store" }).then((r) => r.json()).then((j) => {
+      const old = (j.rows || []).map((r) => ({ t: r.t, hr: r.hr, skin: r.skin, amb: r.amb, light: r.light, act: r.act }));
+      h.rows = old.concat(h.rows.filter((r) => !old.length || r.t > old[old.length - 1].t)).slice(-60);
+    }).catch(() => {});
+    fetch(hubUrl() + "/api/events?dev=" + encodeURIComponent(dev) + "&limit=200", { cache: "no-store" }).then((r) => r.json()).then((j) => {
+      for (const e of (j.events || []).slice().reverse()) track(dev, e.ev, e.detail, e.t);
+    }).catch(() => {});
+  }
+  live.onSnapshot((s) => {
+    const bands = s.workers.filter((w) => w.live);
+    for (const w of bands) {   // a new message from the band: its seen_s starts again from 0
+      if (!hist[w.dev]) seedBand(w.dev);
+      const h = hist[w.dev];
+      if (w.seen_s != null && h.prev != null && w.seen_s < h.prev) {
+        h.rows.push({ t: Date.now() - w.seen_s * 1000, hr: w.hr, skin: w.skin, amb: w.amb, light: w.light, act: w.act });
+        if (h.rows.length > 60) h.rows.shift();
+      }
+      h.prev = w.seen_s;
+      // fall_st straight from none to help = SOS by the button (see sosByButton)
+      const fp = fsPrev[w.dev];
+      if (fp !== undefined && fp !== w.fall_st) fsJump[w.dev] = w.fall_st === "help" && (!fp || fp === "none");
+      fsPrev[w.dev] = w.fall_st;
+      if (w.online) keepInfo(w);
+    }
+    const html = bands.map((w) => `<option value="${esc(w.dev)}">${esc(w.dev)}${w.online ? "" : " (offline)"}</option>`).join("") || "<option value=''>no band</option>";
+    if (html !== devHtml) { devHtml = html; devSel.innerHTML = html; }   // re-built only on a change (keeps an open list open)
+    // the band picked by hand, else the best one: a real band online, any band online, the known band, the first
+    const best = bands.find((w) => w.online && !w.simulated) || bands.find((w) => w.online) || bands.find((w) => w.dev === "arm-fab0") || bands[0];
+    const dev = picked && bands.some((w) => w.dev === picked) ? picked : best ? best.dev : "";
+    if (devSel.value !== dev) devSel.value = dev;
+    cur = bands.find((w) => w.dev === dev) || null;
+  });
+  devSel.addEventListener("change", () => { picked = devSel.value || null; cur = live.snapshot().workers.find((w) => w.live && w.dev === picked) || cur; });
+  (function loop() { render(); setTimeout(loop, 250); })();
+
+  // the side column scrolls on short screens: show "More below" until its end
+  const side = $("side");
+  function moreCheck() { side.classList.toggle("can-more", side.scrollHeight - side.clientHeight - side.scrollTop > 24); }
+  side.addEventListener("scroll", moreCheck, { passive: true });
+  addEventListener("resize", moreCheck);
+  new ResizeObserver(moreCheck).observe(side);
+  $("more").addEventListener("click", () => side.scrollBy({ top: side.clientHeight * 0.7, behavior: "smooth" }));
+  setTimeout(moreCheck, 300);
+
+  // a demo button (or Buzz test in Parts): the real band when it is live, else the scripted preview
+  document.querySelector(".btns").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) runCmd(b.dataset.c, b.textContent.trim()); });
+  $("pGrid").addEventListener("click", (e) => { const b = e.target.closest("button[data-c]"); if (b) runCmd(b.dataset.c, b.textContent.trim()); });
+  async function runCmd(c, name) {
+    const dev = devSel.value;
+    // no live band: the buttons drive the scripted preview (switches back by itself when the band is online)
+    if (!(mode === "live" || mode === "demo" || mode === "simdev") || !dev || !cur || dev !== cur.dev) { previewCmd(c, name); return; }
+    const seq = c === "heat" ? [{ cmd: "demo", on: true, ttl_s: 900 }, { cmd: "scn", name: "heatstroke" }]
+      : c === "clear" ? [{ cmd: "scn", name: "clear" }, { cmd: "demo", on: false }] : [JSON.parse(c)];
+    try {
+      const warn = [];
+      for (const body of seq) {
+        const r = await live.cmd(dev, body);
+        if (!r.ok) {
+          setRes(/offline|could not send|not seen/i.test(r.error || "")
+            ? "Not delivered: " + dev + " is offline (" + name + ")."
+            : "Hub refused " + name + (seq.length > 1 ? " (" + cmdName(body) + ")" : "") + ": " + (r.error || "unknown error"));
+          return;
+        }
+        if (r.warnings) warn.push(...r.warnings);
+      }
+      setRes("Sent " + name + " to " + dev + "." + (warn.length ? " " + warn.join("; ") : ""));
+    } catch (err) { setRes("Hub not reachable: " + name + " not sent (" + err.message + ")."); }
+  }
+  setTab(tab);
+}
+</script>
+</body>
+</html>
