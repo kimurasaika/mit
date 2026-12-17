@@ -8,6 +8,7 @@
 
 #include "alarm_ack.h"
 #include "calib.h"
+#include "work_task.h"
 #include "config.h"
 #include "core_est.h"
 #include "core_types.h"
@@ -106,6 +107,10 @@ class ArmbandApp {
   const PoseTracker& poseTracker() const { return pose_; }
   CalItem calJob() const { return calJob_; }        // capture running (None = idle)
   bool calWizard() const { return wizOn_; }         // guided STAND -> SIT -> LIE running
+  // work task (work_task.h, armband_work.cpp): hammer / carry, and the raw IMU recording
+  WorkTask workTask() const;                        // telemetry "work_task" (None = null)
+  const WorkTaskDetector& workDetector() const { return wt_; }
+  bool imuRec() const { return recOn_; }            // cmd imu_rec: raw samples on USB Serial
 
  private:
   void tick(uint32_t now);
@@ -259,6 +264,16 @@ class ArmbandApp {
   bool calPage(uint32_t now);  // OLED page of a capture / the wizard; true = page composed
   void calEvent(const char* detail);
   void calFallHint();          // log the pose at a fall candidate (report only)
+  // ---- work task + raw IMU recording (armband_work.cpp) ----
+  void workImu(float ax, float ay, float az, uint32_t now);  // every calibrated IMU sample
+  void workTick(uint32_t now);                               // 1 Hz: recording timeout
+  void recCommand(bool on, int ttlS, uint32_t now);          // cmd imu_rec
+  const char* actTag() const;  // OLED activity row end: HAM / BOX / STD / SIT / LIE / ?, nullptr = none
+  WorkTaskDetector wt_;
+  WorkTask workPrev_ = WorkTask::None;  // last logged task
+  uint32_t workLastMs_ = 0;             // last sample (a gap restarts the window)
+  bool recOn_ = false;
+  uint32_t recAt_ = 0, recMs_ = 0;
   // (in-class initializers: the constructor in armband_app.cpp stays as it was)
   CalData cal_;
   PoseTracker pose_;

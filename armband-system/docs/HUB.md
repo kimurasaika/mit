@@ -16,6 +16,7 @@ hub/
   tools/local_broker.py local MQTT broker (amqtt) for tests
   tools/export_csv.py   SQLite -> CSV
   tools/band_calibrate.py  guided band calibration (stand / sit / lie, rest_hr, shade / sun) via the hub or USB
+  tools/imu_record.py      labelled raw IMU recording over USB (cmd imu_rec) to tune the hammer / carry rules
   requirements.txt    only for --mqtt / --serial / the MQTT tools
   run-sim.ps1         build the simulator if needed + start the hub in sim mode + open the dashboard
 ```
@@ -370,6 +371,8 @@ and stores them (events table; `pose` / `tilt` / `calib` stay in `raw`). Guided 
 `python tools\band_calibrate.py` (hub mode: POST `/api/cmd`, events + telemetry from `/api/stream`; `--dev arm-01`
 when several armbands, `--serial COM8` without the hub, `--steps stand,sit,lie,shade,sun,rest_hr`, `--show`,
 `--clear`, `--check-only`, `--band-wizard`; see `--help`).
+
+**Work task and raw IMU recording.** Armband telemetry may carry `work_task` (`hammer` / `carry` / null, ALGORITHMS.md section 18); the hub stores it in `raw` like `pose`. To tune those rules, `python tools\imu_record.py --serial COM8 --plan still:20,walk:40,carry:40,hammer:60` records labelled samples straight from the band (stop `hub.py --serial` first: the tool needs the port). If a band records while the hub reads its port, the hub counts the `# imu` / `# wt` lines (`counts.imu_rec`) and does not keep them as the device's log lines.
 
 ## 8. Dashboard
 

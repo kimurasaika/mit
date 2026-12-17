@@ -2494,6 +2494,7 @@ static void test_largest_messages_fit_json_buffer() {
   t.fallSt = "countdown";
   t.fallLeftS = 30;
   t.pose = "unknown";  // posture calibration (calib.h): longest pose name, widest tilt
+  t.workTask = "hammer";  // work task (work_task.h): longest name
   t.tilt = 180;
   const size_t tl = buildArmTelemetry(buf, sizeof(buf), h, t);
   char msg[96];

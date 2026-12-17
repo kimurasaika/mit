@@ -186,6 +186,7 @@ size_t buildArmTelemetry(char* out, size_t n, const MsgHeader& h, const ArmTelem
     o["tilt"] = t.tilt;
   else
     o["tilt"] = nullptr;
+  putStr(o, "work_task", t.workTask);
   putNum(o, "amb", t.amb, 2);
   putNum(o, "rh", t.rh, 1);
   putNum(o, "hi", t.hi, 1);
@@ -446,6 +447,23 @@ bool parseCommand(const char* line, Command& c) {
       return false;
     }
     c.type = CmdType::Calib;
+  } else if (strcmp(name, "imu_rec") == 0) {
+    if (!o["on"].is<bool>()) {
+      c.err = "imu_rec needs \"on\": true or false";
+      return false;
+    }
+    JsonVariantConst ttl = o["ttl_s"];
+    if (!ttl.isNull()) {
+      if (!ttl.is<int>() || ttl.as<int>() < IMU_REC_TTL_MIN_S || ttl.as<int>() > IMU_REC_TTL_MAX_S) {
+        c.err = "imu_rec ttl_s must be a whole number 10-3600";
+        return false;
+      }
+      c.hasTtl = true;
+      c.ttlS = ttl.as<int>();
+    }
+    c.type = CmdType::ImuRec;
+    c.hasOn = true;
+    c.on = o["on"].as<bool>();
   } else {
     c.type = CmdType::Unknown;
   }

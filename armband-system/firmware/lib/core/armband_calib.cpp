@@ -73,7 +73,11 @@ void prow(char* dst, const char* fmt, ...) {
 
 Pose ArmbandApp::pose() const {
   if (!sens_.imu || imuStale_ || wear_.removed() || !pose_.calibrated()) return Pose::None;
-  return pose_.pose();
+  const Pose p = pose_.pose();
+  // walking with a box holds the upper arm like sitting with the hands on the thighs:
+  // the work task's steps say the wearer is up (work_task.h)
+  if (p == Pose::Sit && wt_.task() == WorkTask::Carry) return Pose::Stand;
+  return p;
 }
 
 float ArmbandApp::tilt() const {
@@ -90,6 +94,10 @@ void ArmbandApp::calBegin(uint32_t now) {
   holdOn_ = holdOk_ = holdUsed_ = false;
   cue_.stop();
   pose_.reset();
+  wt_.reset();
+  workPrev_ = WorkTask::None;
+  workLastMs_ = 0;
+  recOn_ = false;
   cal_.clear();
   if (hal_.store) {
     uint8_t b[CAL_BLOB_BYTES + 8];
@@ -122,6 +130,7 @@ void ArmbandApp::calBegin(uint32_t now) {
 // by a rest_hr capture, so a later hub "profile" keeps its value).
 void ArmbandApp::calApply() {
   pose_.setRefs(cal_);
+  wt_.setStandRef(cal_.stored(CalItem::Stand) ? cal_.vec[0] : nullptr);  // carry needs it
   float on, off;
   if (cal_.sunThresholds(on, off))
     sun_.setThresholds(on, off);
@@ -143,11 +152,13 @@ void ArmbandApp::calImu(const hal::ImuSample& s, uint32_t now) {
   const float az = (s.az - ACC_OFFSET_Z_G) / ACC_GAIN_Z;
   pose_.push(ax, ay, az, now);
   if (calIsPose(calJob_)) cap_.push(ax, ay, az, now);
+  workImu(ax, ay, az, now);  // hammer / carry window + the raw recording (armband_work.cpp)
 }
 
 void ArmbandApp::calTick(uint32_t now, bool hrOk, float hr, float lightMv, bool removed) {
   (void)removed;
   pose_.update(now);
+  workTick(now);
   if (calJob_ == CalItem::RestHr) {
     ++calHrSecs_;
     if (hrOk && isNum(hr) && calHrN_ < (uint16_t)(sizeof(calHr_) / sizeof(calHr_[0]))) calHr_[calHrN_++] = hr;

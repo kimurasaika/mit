@@ -27,6 +27,7 @@ SHT31 + DS18B20 ball -> 150 mm globe (+ site env) ──> heat index, WBGT, wbgt
 1-h WBGT + 1-h metabolic rate ──> NIOSH REL workload rule
 Grove light 1 Hz + heat index + act_lvl ──> SunExposure ──> light, sun, sun_min (section 16)
 IMU 25 Hz + the wearer's stand / sit / lie references ──> PoseTracker ──> pose, tilt (section 17)
+IMU 25 Hz (+ the stand reference) ──> WorkTaskDetector ──> work_task hammer / carry (section 18)
 psi, core, HR, WBGT, HI, skin, workload, sun ──> RiskEngine (30 s up / 120 s down) ──> risk, why
 risk ──> AlertPolicy ──> VibeRunner (coin motor)
 PPG off-skin + IMU still + skin cue ──> WearTracker ──> state, removed/worn events
@@ -1870,3 +1871,76 @@ deadband, blob round trip + damage, app events / telemetry / status / OLED, fail
 moving / busy / no imu, persistence across a reboot + clear, unsaved, `pose` null when
 removed, shade / sun thresholds, rest_hr, the button wizard, hold blocked during an
 alarm / in help, fall aborts, fall pose hint, the simulated worker's posture.
+
+
+## 18. Work task: hammer and carry (`work_task.cpp`, `armband_work.cpp`) [est] (2026-12-17)
+
+**Why.** The team's task tree (section 1, `task`) knows still / walking / fast and reads
+hammering as `walking` (`test_safeflow`). A construction demo wants "hammering" and
+"carrying a box". No open model fits a single upper-arm accelerometer at 25 Hz for these
+two: the public construction IMU set VTT-ConIot (CC-BY 4.0, an upper-arm sensor among
+three) has painting, cleaning, hands-up, floor work, cart pushing and walking but no
+hammering or box carrying; HARNet (OxWearables, self-supervised on wrist data) needs
+labelled data from our placement and is too large for the band. So: two explainable rules
+now, and a recording mode to tune them on the real band.
+
+**Physics that drives the features.** An arm swing about the shoulder is mostly
+tangential acceleration: |a| hardly changes (sqrt(1 + a_t^2)), the direction does. So the
+rules use the 3-axis vector, not |a|, for the arm, and |a| only for the body's bounce
+(steps). Hammer impacts last ~10-40 ms; sampled at 25 Hz they alternate in size from strike
+to strike, which makes the autocorrelation peak at twice the strike period. The rhythm
+search therefore takes the shortest lag that is a local peak within 60 % of the best one.
+
+**Features** (4 s window = 100 samples, every 1 s; samples after `ACC_OFFSET` / `ACC_GAIN`):
+
+| feature | meaning |
+|---|---|
+| `range` | p90 - p10 of \|a\| (g): body bounce |
+| `jerk` | mean \|a[i] - a[i-1]\| of the vector (g per 40 ms) |
+| `dyn` | RMS of a - window mean (vector, g) |
+| `step` | autocorrelation peak of \|a\| at lags 7..25 (3.6..1.0 Hz) and its frequency |
+| `arm` | the same on the vector a - mean: the arm's own rhythm |
+| `swing` | RMS angle of the 200 ms smoothed direction to the window mean (deg) |
+| `tilt` | window mean direction vs the calibrated stand reference (deg; none without it) |
+
+**Rules.** `hammer` = arm rhythm >= 0.35 at 1.6-3.6 Hz, `dyn` >= 0.30 g, `jerk` >= 0.15 g.
+`carry` = step rhythm >= 0.30 at 1.4-2.6 Hz, 0.12 <= `range` < 0.9 g, `swing` <= 12 deg,
+`jerk` < 0.15 g and `tilt` 15-75 deg (needs the stand calibration, section 17). Reported
+after 2 windows in a row (2 s), dropped after 3 windows without it. While `carry`, `pose`
+reports `stand` instead of `sit` (the arm is held like sitting, but the wearer walks).
+
+**Checked on** (`test/test_work_task`): synthetic upper-arm motion (pendulum model as the
+simulator, 60 s each): still, walking, brisk walking, sitting and jogging never trigger;
+hammering with and without visible impacts, and carrying, are found in all windows after
+the 2-s hold; carrying without a stand calibration is never reported. Simulator: hammer
+found in 98-99 % of the hammering windows of `artifact` and `full_shift`, no false hammer or
+carry in 31,189 windows of light / moderate / heavy work and rest; the whole band in
+`full_shift` reports `hammer` in 412 of 420 telemetry messages of the 10:00 hammering.
+
+| synthetic (60 s) | range g | jerk g | dyn g | arm ac @ Hz | swing deg | result |
+|---|---|---|---|---|---|---|
+| walking | 0.29 | 0.057 | 0.14 | 0.30 @ 1.8 | 4.3 | none |
+| brisk walking | 0.57 | 0.115 | 0.24 | 0.63 @ 2.0 | 4.7 | none |
+| hammering | 0.68 | 0.486 | 0.76 | 0.68 @ 2.0 | 20.1 | hammer |
+| hammering, no impact seen | 0.56 | 0.214 | 0.42 | 0.84 @ 2.0 | 14.1 | hammer |
+| carrying (arm 31 deg forward) | 0.37 | 0.068 | 0.15 | 0.83 @ 1.8 | 2.1 | carry |
+| jogging | 1.28 | 0.383 | 0.62 | 0.81 @ 1.4 | 14.4 | none (arm rate < 1.6 Hz) |
+
+**Known limits.** Every threshold is an estimate from a model, not from people: record
+first. The band must be on the hammer arm (the holding arm barely moves). Fast running
+(arm swing >= 1.6 Hz) can read as hammer; walking with the hands in front (phone) can read
+as carry; standing still holding a box reads as `sit` with no task (no steps). Lifting
+itself (floor to table) is not detected: one upper-arm sensor cannot see the trunk bend.
+Display only: risk, alerts, the work level and the fall flow are unchanged.
+
+**Tuning with recordings** (`imu_rec`, DATA-CONTRACT.md). With the hub off the port:
+`python tools\imu_record.py --serial COM8 --plan still:20,walk:40,carry:40,hammer:60`
+records labelled 25 Hz samples and the band's per-window features to `hub\data\imu\`
+(git-ignored) and prints, per label, how the band judged the windows and the feature
+medians. Move the `WT_*` thresholds (`-DWT_HAM_JERK_G=...` per env or in `work_task.h`)
+between the medians of the labels that must be told apart, then re-check. The lines go to
+USB Serial only, never MQTT, and recording stops by itself (`ttl_s`, default 600 s).
+
+**Output.** Telemetry `work_task` (`hammer` / `carry` / null), OLED activity row tag
+`HAM` / `BOX` (before the posture tag), a log line at each change
+(`work_task hammer (arm 0.68 @ 2.0 Hz, jerk 0.49 g, swing 20 deg)`).

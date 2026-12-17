@@ -1087,9 +1087,9 @@ void ArmbandApp::composePage(uint32_t now) {
   else
     rowf(page_[2], "Heat idx  --.-C");
   rowf(page_[3], "Act %-8s", actKnown_ && !removed ? actLevelName(actLvl_) : "--");
-  const char* pn = poseName(pose());  // calibrated posture at the row end: "Act light    SIT"
-  if (pn) rowf(page_[3], "Act %-8.8s %3.3s", actKnown_ && !removed ? actLevelName(actLvl_) : "--",
-               pn[0] == 'u' ? "?" : (pn[0] == 's' ? (pn[1] == 't' ? "STD" : "SIT") : "LIE"));
+  const char* tag = actTag();  // work task or calibrated posture at the row end: "Act heavy    HAM"
+  if (tag) rowf(page_[3], "Act %-8.8s %3.3s", actKnown_ && !removed ? actLevelName(actLvl_) : "--",
+                tag);
   if (sens_.light && !removed) {
     if (sun_.level() >= 2)
       rowf(page_[4], "SHADE %d MIN NOW", SUN_RESET_SHADE_MIN);
@@ -1218,6 +1218,9 @@ void ArmbandApp::onCommand(const char* line) {
     case CmdType::Calib:
       calCommand(c.cal, now);
       return;
+    case CmdType::ImuRec:
+      recCommand(c.on, c.hasTtl ? c.ttlS : 0, now);
+      return;
     case CmdType::Fall:
       if (c.fall == FallAction::Test) {
         if (!fall_.trigger(now, FallSrc::Demo)) log("fall test ignored: a fall check is already running");
@@ -1335,6 +1338,7 @@ void ArmbandApp::sendTelemetry(uint32_t now) {
   t.pose = poseName(pose());  // calibrated posture (calib.h), null when not calibrated / removed / no IMU
   const float tl = tilt();
   t.tilt = isNum(tl) ? (int)lroundf(tl) : -1;
+  t.workTask = workTaskName(workTask());  // hammer / carry (work_task.h), null otherwise
   const MsgHeader h = header();
   publish("telemetry", buildArmTelemetry(buf_, sizeof(buf_), h, t));
 }

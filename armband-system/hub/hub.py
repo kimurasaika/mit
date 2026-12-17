@@ -76,6 +76,8 @@ ARM_SENSORS_NO_GLOBE = "ppg,skin,imu,amb"
 VIBE_PATTERNS = ("caution", "warning", "danger", "test")
 # Device log lines (firmware lib/core, tools/fake_device.py) that mean "your command was refused".
 CMD_REJECT_LOGS = ("# bad cmd", "# unknown cmd", "# bad vibrate", "# cool needs")
+# Raw IMU recording lines (armband cmd imu_rec, tools/imu_record.py; USB only): counted, never kept as device logs
+IMU_REC_LOGS = ("# imu ", "# wt ")
 # ... and the ones that mean a robot refused a "cool" command (firmware robot_app.cpp onCommand).
 COOL_REJECT_LOGS = ("# bad cmd cool:", "# cool needs")
 WORK_LEVELS = ("auto", "light", "moderate", "heavy")
@@ -829,7 +831,7 @@ class Hub:
         self.routes = {}    # dev -> source that can reach it
         self.sources = []
         self.counts = {"lines": 0, "ok": 0, "bad": 0, "log": 0, "bad_version": 0, "nonfinite": 0, "cmds": 0,
-                       "cmd_fail": 0, "cmd_rejected": 0, "dup_events": 0, "imu": 0}
+                       "cmd_fail": 0, "cmd_rejected": 0, "dup_events": 0, "imu": 0, "imu_rec": 0}
         self.ev_seen = {}   # dev -> recent (seq, ev, ts) of events, to drop re-sent copies (see _ingest)
         self.newest_t = None
         self.newest_rx = None
@@ -936,6 +938,11 @@ class Hub:
         if not line:
             return
         rx = self.clock()
+        if line.startswith(IMU_REC_LOGS):  # 25 lines/s while a band records: would flush its real log lines
+            with self.lock:
+                self.counts["lines"] += 1
+                self.counts["imu_rec"] += 1
+            return
         if line.startswith("#"):
             actions = []
             with self.lock:

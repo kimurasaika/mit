@@ -10,6 +10,7 @@
 #include "calib.h"
 #include "config.h"
 #include "core_types.h"
+#include "work_task.h"
 
 namespace core {
 
@@ -73,6 +74,8 @@ struct ArmTelemetry {
   // from the stand reference, < 0 -> null
   const char* pose = nullptr;
   int tilt = -1;
+  // work task (work_task.h): "work_task" hammer | carry, nullptr -> null (rule-based, display only)
+  const char* workTask = nullptr;
 };
 
 struct RobotTelemetry {
@@ -120,7 +123,8 @@ size_t buildEvent(char* out, size_t n, const MsgHeader& h, const EventMsg& e);
 size_t buildStatus(char* out, size_t n, const MsgHeader& h, const StatusMsg& s);
 
 // ---- commands (hub -> device) ----------------------------------------------
-enum class CmdType : uint8_t { Invalid = 0, Unknown, Vibrate, Profile, Cooling, Env, Ping, Cool, Demo, Scn, Fall, Calib };
+enum class CmdType : uint8_t { Invalid = 0, Unknown, Vibrate, Profile, Cooling, Env, Ping, Cool, Demo, Scn, Fall, Calib,
+                               ImuRec };
 
 struct Command {
   CmdType type = CmdType::Invalid;
@@ -133,9 +137,9 @@ struct Command {
   bool hasHrRest = false, hasAge = false, hasWork = false;
   float hrRest = NAN, age = NAN;
   WorkOverride work = WorkOverride::Auto;
-  // cooling / cool / demo
+  // cooling / cool / demo / imu_rec
   bool hasOn = false, on = false;
-  // demo: ttl_s (whole seconds, DEMO_TTL_MIN_S..DEMO_TTL_MAX_S)
+  // demo: ttl_s (whole seconds, DEMO_TTL_MIN_S..DEMO_TTL_MAX_S); imu_rec: IMU_REC_TTL_MIN_S..MAX_S
   bool hasTtl = false;
   int ttlS = 0;
   // scn
@@ -160,7 +164,8 @@ struct Command {
 // without a string "target" of 1..DEV_ID_MAX-1 (23) chars, vibrate without a
 // string "pattern", demo without a boolean "on" or with a "ttl_s" that is not a
 // whole number 60..7200, scn without a known "name", fall without a known
-// "action", or calib without a known "pose". A malformed command must never act
+// "action", calib without a known "pose", or imu_rec without a boolean "on" or with a
+// "ttl_s" that is not a whole number 10..3600. A malformed command must never act
 // (e.g. silently stop cooling).
 bool parseCommand(const char* line, Command& out);
 
