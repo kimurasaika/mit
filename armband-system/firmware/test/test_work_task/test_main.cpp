@@ -41,6 +41,7 @@ struct ArmMotion {
   float bounce, fBounce; // body bounce (g), Hz
   float strike;          // g, 40 ms half-sine at the bottom of each swing (hammer impact)
   float noise;           // g, uniform +-
+  float heel = 0;        // g, 40 ms half-sine at every step (heel strike, fBounce), along the arm and across it
 };
 
 static void sampleAt(const ArmMotion& m, float t, Lcg& r, float out[3]) {
@@ -56,8 +57,14 @@ static void sampleAt(const ArmMotion& m, float t, Lcg& r, float out[3]) {
     const float len = 0.040f * m.fSwing;
     if (ph < len) jolt = m.strike * sinf(kPi * ph / len);
   }
-  out[0] = cosf(th) * (1 + av) + L * thd * thd / g + m.noise * r.next();
-  out[1] = sinf(th) * (1 + av) + L * thdd / g + jolt + m.noise * r.next();
+  float heel = 0;
+  if (m.heel > 0) {
+    float ph = fmodf(t * m.fBounce, 1.0f);
+    const float len = 0.040f * m.fBounce;
+    if (ph < len) heel = m.heel * sinf(kPi * ph / len);
+  }
+  out[0] = cosf(th) * (1 + av) + L * thd * thd / g + heel + m.noise * r.next();
+  out[1] = sinf(th) * (1 + av) + L * thdd / g + jolt + 0.6f * heel + m.noise * r.next();
   out[2] = 0.3f * m.bounce * sinf(2 * kPi * m.fBounce * t + 1.3f) + m.noise * r.next();
 }
 
@@ -69,16 +76,23 @@ static const ArmMotion kHammerSoft = {"hammer, no impact seen", 0.50f, 0.30f, 2.
 static const ArmMotion kCarry = {"carry", 0.55f, 0.03f, 0.9f, 0.20f, 1.8f, 0, 0.02f};
 static const ArmMotion kSitStill = {"sit still", 0.61f, 0, 1, 0, 1, 0, 0.01f};
 static const ArmMotion kJog = {"jog", 0.30f, 0.60f, 1.4f, 0.70f, 2.8f, 0, 0.04f};
+// what read as hammer on the band (2026-12-17): fast steps with hard heel strikes, the arm
+// swinging once per stride (two steps) inside the strike band
+static const ArmMotion kRun = {"run", 0.35f, 0.55f, 1.7f, 0.60f, 3.4f, 0, 0.04f, 1.0f};
+// fast heavy steps, little arm swing: the vector rhythm is the step bounce, the gait index sees nothing
+static const ArmMotion kFastWalk = {"fast walk, heavy steps", 0.05f, 0.40f, 1.1f, 0.45f, 2.2f, 0, 0.03f, 0.8f};
 
 struct Count {
   int n = 0, none = 0, hammer = 0, carry = 0;
+  int hamNoGait = 0;  // raw windows the hammer rule would take without the gait veto
   WorkFeatures sum;
 };
 
 // runs `secs` of a motion through a fresh detector; counts the reported (held) task per window
-static Count run(const ArmMotion& m, int secs, const float* ref, bool raw = false) {
+static Count run(const ArmMotion& m, int secs, const float* ref, bool raw = false, int8_t moving = -1) {
   WorkTaskDetector d;
   d.setStandRef(ref);
+  d.setMoving(moving);
   Lcg r;
   Count c;
   for (int k = 0; k < secs * 25; ++k) {
@@ -91,6 +105,9 @@ static Count run(const ArmMotion& m, int secs, const float* ref, bool raw = fals
     else if (t == WorkTask::Carry) ++c.carry;
     else ++c.none;
     const WorkFeatures& f = d.features();
+    WorkFeatures g = f;
+    g.gait = 0;
+    if (WorkTaskDetector::classify(g) == WorkTask::Hammer) ++c.hamNoGait;
     c.sum.magRange += f.magRange;
     c.sum.jerk += f.jerk;
     c.sum.dynRms += f.dynRms;
@@ -99,6 +116,7 @@ static Count run(const ArmMotion& m, int secs, const float* ref, bool raw = fals
     c.sum.armAc += f.armAc;
     c.sum.armHz += f.armHz;
     c.sum.swingDeg += f.swingDeg;
+    c.sum.gait += f.gait;
     c.sum.tiltDeg = f.tiltDeg;
   }
   return c;
@@ -106,9 +124,9 @@ static Count run(const ArmMotion& m, int secs, const float* ref, bool raw = fals
 
 static void report(const char* name, const Count& c) {
   const float n = c.n ? (float)c.n : 1.0f;
-  printf("  %-22s n %2d: none %2d ham %2d carry %2d | range %.2f jerk %.3f dyn %.2f step %.2f@%.2f arm %.2f@%.2f swing %.1f tilt %.0f\n",
+  printf("  %-24s n %2d: none %2d ham %2d carry %2d | range %.2f jerk %.3f dyn %.2f step %.2f@%.2f arm %.2f@%.2f swing %.1f tilt %.0f gait %.2f\n",
          name, c.n, c.none, c.hammer, c.carry, c.sum.magRange / n, c.sum.jerk / n, c.sum.dynRms / n, c.sum.stepAc / n,
-         c.sum.stepHz / n, c.sum.armAc / n, c.sum.armHz / n, c.sum.swingDeg / n, (double)c.sum.tiltDeg);
+         c.sum.stepHz / n, c.sum.armAc / n, c.sum.armHz / n, c.sum.swingDeg / n, (double)c.sum.tiltDeg, c.sum.gait / n);
 }
 
 // =============================================================================
@@ -171,6 +189,84 @@ static void test_synthetic_report_and_rules() {
   TEST_ASSERT_TRUE(carry.carry >= carry.n - 2);
   TEST_ASSERT_EQUAL(0, carry.hammer);
   TEST_ASSERT_EQUAL(carryNoRef.n, carryNoRef.none);  // carry needs the stand reference
+}
+
+// Walking / running read as hammer when the steps fall inside the strike band. The gait
+// index (arm in phase after two steps, not after one) takes out the ones where the arm
+// swing shows; a moving tag (cmd pos) takes out the rest. Hammering stays.
+static void test_gait_and_position_veto() {
+  printf("\n  -- vetoes (raw windows; 'no gait' = hammer rule without the gait veto) --\n");
+  const ArmMotion* ms[] = {&kWalk, &kBrisk, &kJog, &kRun, &kFastWalk, &kHammer, &kHammerSoft, &kCarry};
+  Count c[8];
+  for (int i = 0; i < 8; ++i) {
+    c[i] = run(*ms[i], 60, kStand, true);
+    report(ms[i]->name, c[i]);
+    printf("  %-24s no gait: ham %2d\n", "", c[i].hamNoGait);
+  }
+  const float n = (float)c[0].n;
+  // walking / running with a visible arm swing: the gait index is high, never hammer
+  for (int i : {0, 2, 3}) {
+    TEST_ASSERT_TRUE_MESSAGE(c[i].sum.gait / n >= WT_GAIT_MAX, ms[i]->name);
+    TEST_ASSERT_EQUAL_MESSAGE(0, c[i].hammer, ms[i]->name);
+  }
+  TEST_ASSERT_EQUAL(0, c[1].hammer);
+  TEST_ASSERT_TRUE(c[3].hamNoGait >= c[3].n / 2);  // running at 1.7 strides/s: hammer without the gait veto
+  // fast heavy steps: hammer from the IMU alone (the case on the band), gone with a moving tag
+  TEST_ASSERT_TRUE(c[4].hammer >= c[4].n / 2);
+  const Count fwMoving = run(kFastWalk, 60, kStand, true, 1), fwStill = run(kFastWalk, 60, kStand, true, 0);
+  report("fast walk, tag moving", fwMoving);
+  TEST_ASSERT_EQUAL(0, fwMoving.hammer);
+  TEST_ASSERT_EQUAL(c[4].hammer, fwStill.hammer);  // a still / unknown tag changes nothing
+  // hammering: low gait index, still hammer; a still tag keeps it
+  for (int i = 5; i < 7; ++i) {
+    TEST_ASSERT_TRUE_MESSAGE(c[i].sum.gait / n < 0.2f, ms[i]->name);
+    TEST_ASSERT_TRUE_MESSAGE(c[i].hammer >= c[i].n - 1, ms[i]->name);
+    TEST_ASSERT_EQUAL(c[i].hammer, run(*ms[i], 60, kStand, true, 0).hammer);
+  }
+  TEST_ASSERT_TRUE(c[7].carry >= c[7].n - 1);  // carry has no gait veto (it is walking)
+  TEST_ASSERT_EQUAL(c[7].carry, run(kCarry, 60, kStand, true, 1).carry);
+  // the rule itself: hammer features + a high gait index or a moving tag = none
+  WorkFeatures f;
+  f.armAc = 0.8f;
+  f.armHz = 2.0f;
+  f.dynRms = 0.5f;
+  f.jerk = 0.3f;
+  TEST_ASSERT_EQUAL((int)WorkTask::Hammer, (int)WorkTaskDetector::classify(f));
+  f.gait = WT_GAIT_MAX;
+  TEST_ASSERT_EQUAL((int)WorkTask::None, (int)WorkTaskDetector::classify(f));
+  f.gait = 0;
+  f.moving = 1;
+  TEST_ASSERT_EQUAL((int)WorkTask::None, (int)WorkTaskDetector::classify(f));
+  f.moving = 0;
+  TEST_ASSERT_EQUAL((int)WorkTask::Hammer, (int)WorkTaskDetector::classify(f));
+}
+
+// The tag's distance (cmd pos, ~1/s, +-1 m BLE noise) -> moving / staying / unknown.
+static void test_pos_motion() {
+  PosMotion p;
+  TEST_ASSERT_EQUAL(-1, p.moving(0));
+  Lcg r;
+  uint32_t t = 1000;
+  for (int i = 0; i < 12; ++i, t += 1000) p.push(3.0f + 0.8f * r.next(), t);  // standing 3 m away, noisy
+  TEST_ASSERT_EQUAL(0, p.moving(t));
+  TEST_ASSERT_TRUE(p.fresh(t));
+  p.push(9.0f, t);  // one wild reading is not a walk
+  t += 1000;
+  TEST_ASSERT_EQUAL(0, p.moving(t));
+  for (int i = 0; i < 6; ++i, t += 1000) p.push(3.0f + 0.4f * i, t);  // walking away 0.4 m/s
+  TEST_ASSERT_EQUAL(1, p.moving(t));
+  for (int i = 0; i < 12; ++i, t += 1000) p.push(5.0f + 0.3f * r.next(), t);  // stopped at 5 m
+  TEST_ASSERT_EQUAL(0, p.moving(t));
+  TEST_ASSERT_FLOAT_WITHIN(0.4f, 5.0f, p.last());
+  TEST_ASSERT_EQUAL(-1, p.moving(t + POS_STALE_MS));  // the pole stopped sending
+  TEST_ASSERT_FALSE(p.fresh(t + POS_STALE_MS));
+  p.push(-1.0f, t);  // nonsense is dropped
+  p.push(NAN, t);
+  TEST_ASSERT_FLOAT_WITHIN(0.4f, 5.0f, p.last());
+  PosMotion q;  // too few points = unknown
+  q.push(1.0f, 0);
+  q.push(4.0f, 1000);
+  TEST_ASSERT_EQUAL(-1, q.moving(1500));
 }
 
 static void test_hold_set_and_clear() {
@@ -424,6 +520,63 @@ static void test_app_work_task_telemetry_and_oled() {
   TEST_ASSERT_EQUAL_STRING("hammer", lastTel(n.out)["work_task"]);
 }
 
+// cmd pos from the laptop pole (hub/tools/ble_range.py --mqtt): telemetry pos_moving (never the
+// distance itself), and a wearer walking somewhere is never hammering.
+static void test_app_pos_command() {
+  Rig r;
+  r.calibrate();
+  ArmbandApp app(r.h, AppConfig());
+  app.begin();
+  runMs(app, r.clk, 3000);
+  JsonDocument t = lastTel(r.out);
+  TEST_ASSERT_TRUE(t["pos_moving"].isNull());
+  TEST_ASSERT_FALSE(t.as<JsonObjectConst>()["pos_moving"].isUnbound());  // the key is always sent
+  // malformed: never acts
+  const size_t logs0 = r.out.logs.size();
+  app.onCommand("{\"v\":1,\"type\":\"cmd\",\"cmd\":\"pos\"}");
+  app.onCommand("{\"v\":1,\"type\":\"cmd\",\"cmd\":\"pos\",\"d\":\"3\"}");
+  app.onCommand("{\"v\":1,\"type\":\"cmd\",\"cmd\":\"pos\",\"d\":-1}");
+  app.onCommand("{\"v\":1,\"type\":\"cmd\",\"cmd\":\"pos\",\"d\":500}");
+  TEST_ASSERT_FALSE(app.posMotion().fresh(r.clk.ms));
+  TEST_ASSERT_TRUE(r.out.logs.size() > logs0);  // each logged as a bad command
+  // fast heavy steps while the tag keeps the same distance: hammer (the IMU alone cannot tell)
+  r.imu.m = &kFastWalk;
+  char cmd[96];
+  auto feedPos = [&](float d0, float perS, uint32_t ms) {
+    for (uint32_t k = 0; k < ms; k += 1000) {
+      snprintf(cmd, sizeof(cmd), "{\"v\":1,\"type\":\"cmd\",\"cmd\":\"pos\",\"d\":%.2f}", d0 + perS * k / 1000.0f);
+      app.onCommand(cmd);
+      runMs(app, r.clk, 1000);
+    }
+  };
+  feedPos(3.0f, 0.0f, 10000);
+  t = lastTel(r.out);
+  TEST_ASSERT_EQUAL_STRING("hammer", t["work_task"]);
+  TEST_ASSERT_FLOAT_WITHIN(0.05f, 3.0f, app.posMotion().last());
+  TEST_ASSERT_TRUE(t.as<JsonObjectConst>()["pos_d"].isUnbound());  // no location in telemetry
+  TEST_ASSERT_FALSE(t["pos_moving"].as<bool>());
+  TEST_ASSERT_FALSE(t["pos_moving"].isNull());
+  TEST_ASSERT_EQUAL(1, r.out.logsStarting("pos: staying"));
+  // the same steps while walking away from the pole: moving, the hammer goes
+  feedPos(3.0f, 0.6f, 12000);
+  t = lastTel(r.out);
+  TEST_ASSERT_TRUE(t["pos_moving"].as<bool>());
+  TEST_ASSERT_TRUE(t["work_task"].isNull());
+  TEST_ASSERT_EQUAL(1, r.out.logsStarting("pos: moving"));
+  TEST_ASSERT_TRUE(r.out.logsStarting("work_task none") >= 1);
+  // real hammering at a spot while the pole keeps sending: hammer
+  r.imu.m = &kHammer;
+  feedPos(10.2f, 0.0f, 16000);
+  t = lastTel(r.out);
+  TEST_ASSERT_EQUAL_STRING("hammer", t["work_task"]);
+  TEST_ASSERT_FALSE(t["pos_moving"].as<bool>());
+  // the pole stops: back to unknown, the key goes null
+  runMs(app, r.clk, POS_STALE_MS + 2000);
+  t = lastTel(r.out);
+  TEST_ASSERT_TRUE(t["pos_moving"].isNull());
+  TEST_ASSERT_EQUAL_STRING("hammer", t["work_task"]);
+}
+
 static void test_imu_rec_usb_lines_only() {
   Rig r;
   ArmbandApp app(r.h, AppConfig());
@@ -449,7 +602,8 @@ static void test_imu_rec_usb_lines_only() {
   TEST_ASSERT_EQUAL(4, sscanf(imuLine.c_str(), "imu %lu %ld %ld %ld", &ms, &x, &y, &z));
   TEST_ASSERT_TRUE(x > 0 && x < 2000);
   TEST_ASSERT_TRUE(wtLine.find(" hammer hammer r ") != std::string::npos);
-  TEST_ASSERT_TRUE(wtLine.find(" t -") != std::string::npos);  // no stand calibration
+  TEST_ASSERT_TRUE(wtLine.find(" t - g ") != std::string::npos);  // no stand calibration, then the gait index
+  TEST_ASSERT_TRUE(wtLine.find(" m -1") != std::string::npos);    // no tag position
   // raw samples are never published (published messages stay JSON telemetry / events / status)
   for (size_t i = pub0; i < r.out.msgs.size(); ++i) {
     TEST_ASSERT_TRUE(r.out.msgs[i][0] == '{');
@@ -529,9 +683,12 @@ int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_features_basic);
   RUN_TEST(test_synthetic_report_and_rules);
+  RUN_TEST(test_gait_and_position_veto);
+  RUN_TEST(test_pos_motion);
   RUN_TEST(test_hold_set_and_clear);
   RUN_TEST(test_sim_hammering);
   RUN_TEST(test_app_work_task_telemetry_and_oled);
+  RUN_TEST(test_app_pos_command);
   RUN_TEST(test_imu_rec_usb_lines_only);
   RUN_TEST(test_sim_band_telemetry_hammer);
   return UNITY_END();

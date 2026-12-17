@@ -1221,6 +1221,9 @@ void ArmbandApp::onCommand(const char* line) {
     case CmdType::ImuRec:
       recCommand(c.on, c.hasTtl ? c.ttlS : 0, now);
       return;
+    case CmdType::Pos:
+      posCommand(c.dist, now);
+      return;
     case CmdType::Fall:
       if (c.fall == FallAction::Test) {
         if (!fall_.trigger(now, FallSrc::Demo)) log("fall test ignored: a fall check is already running");
@@ -1339,6 +1342,7 @@ void ArmbandApp::sendTelemetry(uint32_t now) {
   const float tl = tilt();
   t.tilt = isNum(tl) ? (int)lroundf(tl) : -1;
   t.workTask = workTaskName(workTask());  // hammer / carry (work_task.h), null otherwise
+  t.posMoving = posm_.moving(now);  // the distance stays on the band (privacy: no location)
   const MsgHeader h = header();
   publish("telemetry", buildArmTelemetry(buf_, sizeof(buf_), h, t));
 }

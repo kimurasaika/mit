@@ -22,6 +22,10 @@ Needs bleak (hub venv: pip install bleak) and Bluetooth on. Examples (from armba
   python tools\\ble_range.py --scan                   list every BLE device heard (is the band there?)
   python tools\\ble_range.py --web                    + a big-number page at http://127.0.0.1:8099/ (read it
                                                     from across the room; --bind 0.0.0.0 to open it on a phone)
+  python tools\\ble_range.py --mqtt                   + send each band its distance (cmd pos, 1/s) through the
+                                                    broker at 127.0.0.1:1883: the band then knows when the
+                                                    wearer walks somewhere and stops reading the steps as
+                                                    hammering (firmware work_task.h, PosMotion)
 
 Calibration: data\\ble_cal.json (git-ignored), per band: A, n and the points they came from.
 Test rows (--truth / --log): data\\ble\\ranges-<time>.csv.
@@ -186,6 +190,56 @@ class Scanner:
             await self.sc.stop()
 
 
+TOPIC_ROOT = "safedor/v1"  # as hub.py
+MQTT_DEFAULT = "127.0.0.1:1883"
+
+
+class PosPublisher:
+    """Sends {"v":1,"type":"cmd","cmd":"pos","d":<m>} to <TOPIC_ROOT>/<dev>/cmd (QoS 0) through MQTT (paho)."""
+
+    def __init__(self, hostport, say):
+        import paho.mqtt.client as mqtt  # lazy: only with --mqtt
+        host, _, port = hostport.rpartition(":")
+        self.host, self.port = host or hostport, int(port) if host else 1883
+        self.say, self.connected, self.sent = say, False, 0
+        c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="safedor-ble-range-%d" % os.getpid())
+        c.on_connect = self._on_connect
+        c.on_disconnect = self._on_disconnect
+        c.reconnect_delay_set(1, 10)
+        c.connect_async(self.host, self.port, keepalive=30)
+        c.loop_start()
+        self.client = c
+
+    def _on_connect(self, client, userdata, flags, reason_code, properties=None):
+        if getattr(reason_code, "is_failure", False):
+            self.say("mqtt %s:%d connect failed: %s" % (self.host, self.port, reason_code))
+            return
+        self.connected = True
+        self.say("mqtt %s:%d connected: sending cmd pos to %s/<dev>/cmd" % (self.host, self.port, TOPIC_ROOT))
+
+    def _on_disconnect(self, client, userdata, flags, reason_code, properties=None):
+        if self.connected:
+            self.say("mqtt %s:%d disconnected" % (self.host, self.port))
+        self.connected = False
+
+    def send(self, dev, d):
+        if not self.connected:
+            return False
+        self.client.publish("%s/%s/cmd" % (TOPIC_ROOT, dev), pos_cmd(d), qos=0)
+        self.sent += 1
+        return True
+
+    def stop(self):
+        self.client.loop_stop()
+        self.client.disconnect()
+
+
+def pos_cmd(d):
+    """The band's cmd pos payload (firmware json_io: d = 0..200 m)."""
+    return json.dumps({"v": 1, "type": "cmd", "cmd": "pos", "d": round(min(max(d, 0.0), 200.0), 2)},
+                      separators=(",", ":"))
+
+
 WEB_PORT = 8099
 STALE_S = 6.0  # the page greys out when the newest estimate is older than this
 
@@ -273,7 +327,8 @@ def start_web(live, bind="127.0.0.1", port=WEB_PORT):
     return srv
 
 
-async def run(a, scanner_cls=Scanner, clock=time.monotonic, out=sys.stdout, sleep=asyncio.sleep):
+async def run(a, scanner_cls=Scanner, clock=time.monotonic, out=sys.stdout, sleep=asyncio.sleep,
+              publisher_cls=PosPublisher):
     cal = load_cal(a.cal)
     rangers, seen = {}, {}
 
@@ -314,6 +369,14 @@ async def run(a, scanner_cls=Scanner, clock=time.monotonic, out=sys.stdout, slee
             return 2
         say("distance page: http://%s:%d/  (Ctrl+C stops)" % ("127.0.0.1" if a.bind == "0.0.0.0" else a.bind,
                                                              srv.server_address[1]))
+    pub = None
+    if a.mqtt and not a.calibrate:
+        try:
+            pub = publisher_cls(a.mqtt, say)
+        except Exception as e:  # noqa: BLE001  paho missing / bad address
+            say("error: cannot send cmd pos over MQTT %s: %s (hub venv python?)" % (a.mqtt, e))
+            await sc.stop()
+            return 2
     t0 = clock()
     secs = a.secs or (CAL_SECS if a.calibrate else None)
     try:
@@ -344,6 +407,8 @@ async def run(a, scanner_cls=Scanner, clock=time.monotonic, out=sys.stdout, slee
                 if not a.quiet:
                     say(line)
                 live.set(dev, e, dev in cal)
+                if pub:
+                    pub.send(dev, e["d"])
                 if keep_rows:
                     rows.append(dict(t=round(now - t0, 2), dev=dev, truth=a.truth or "", **{k: round(v, 3) if
                                      isinstance(v, float) else v for k, v in e.items()}))
@@ -356,6 +421,9 @@ async def run(a, scanner_cls=Scanner, clock=time.monotonic, out=sys.stdout, slee
         code = 130
     finally:
         await sc.stop()
+        if pub:
+            say("cmd pos sent: %d" % pub.sent)
+            pub.stop()
         if srv:
             srv.shutdown()
             srv.server_close()
@@ -428,6 +496,8 @@ def parse_args(argv):
     ap.add_argument("--web", type=int, nargs="?", const=WEB_PORT, metavar="PORT",
                     help="also serve a big distance page (default port %d)" % WEB_PORT)
     ap.add_argument("--bind", default="127.0.0.1", help="--web address (0.0.0.0 = reachable from a phone on the LAN)")
+    ap.add_argument("--mqtt", nargs="?", const=MQTT_DEFAULT, metavar="HOST:PORT",
+                    help="send each band its distance as cmd pos through this broker (default %s)" % MQTT_DEFAULT)
     a = ap.parse_args(argv)
     for k in ("calibrate", "truth"):
         v = getattr(a, k)

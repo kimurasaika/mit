@@ -76,6 +76,7 @@ struct ArmTelemetry {
   int tilt = -1;
   // work task (work_task.h): "work_task" hammer | carry, nullptr -> null (rule-based, display only)
   const char* workTask = nullptr;
+  int8_t posMoving = -1;  // pos_moving: 1 / 0, -1 = null (unknown). The distance itself is never sent.
 };
 
 struct RobotTelemetry {
@@ -124,7 +125,7 @@ size_t buildStatus(char* out, size_t n, const MsgHeader& h, const StatusMsg& s);
 
 // ---- commands (hub -> device) ----------------------------------------------
 enum class CmdType : uint8_t { Invalid = 0, Unknown, Vibrate, Profile, Cooling, Env, Ping, Cool, Demo, Scn, Fall, Calib,
-                               ImuRec };
+                               ImuRec, Pos };
 
 struct Command {
   CmdType type = CmdType::Invalid;
@@ -155,6 +156,8 @@ struct Command {
   bool hasTs = false;
   uint64_t ts = 0;
   float amb = NAN, rh = NAN, globe = NAN, wbgt = NAN, hi = NAN;
+  // pos: the tag's distance to the ranging pole (m, 0..200), from hub/tools/ble_range.py --mqtt
+  float dist = NAN;
 };
 
 // Accepts {"v":1,"type":"cmd","cmd":"<name>",...} and also a raw site
@@ -165,7 +168,8 @@ struct Command {
 // string "pattern", demo without a boolean "on" or with a "ttl_s" that is not a
 // whole number 60..7200, scn without a known "name", fall without a known
 // "action", calib without a known "pose", or imu_rec without a boolean "on" or with a
-// "ttl_s" that is not a whole number 10..3600. A malformed command must never act
+// "ttl_s" that is not a whole number 10..3600, or pos without a number "d" in 0..200 (m).
+// A malformed command must never act
 // (e.g. silently stop cooling).
 bool parseCommand(const char* line, Command& out);
 

@@ -187,6 +187,10 @@ size_t buildArmTelemetry(char* out, size_t n, const MsgHeader& h, const ArmTelem
   else
     o["tilt"] = nullptr;
   putStr(o, "work_task", t.workTask);
+  if (t.posMoving >= 0)
+    o["pos_moving"] = t.posMoving == 1;
+  else
+    o["pos_moving"] = nullptr;
   putNum(o, "amb", t.amb, 2);
   putNum(o, "rh", t.rh, 1);
   putNum(o, "hi", t.hi, 1);
@@ -464,6 +468,14 @@ bool parseCommand(const char* line, Command& c) {
     c.type = CmdType::ImuRec;
     c.hasOn = true;
     c.on = o["on"].as<bool>();
+  } else if (strcmp(name, "pos") == 0) {
+    JsonVariantConst d = o["d"];
+    if (!(d.is<float>() || d.is<int>()) || !(d.as<float>() >= 0.0f && d.as<float>() <= 200.0f)) {
+      c.err = "pos needs \"d\": distance in m, 0-200";
+      return false;
+    }
+    c.type = CmdType::Pos;
+    c.dist = d.as<float>();
   } else {
     c.type = CmdType::Unknown;
   }

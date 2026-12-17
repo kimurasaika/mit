@@ -92,6 +92,13 @@ class ParseTests(unittest.TestCase):
         self.assertIsNone(w["task"])
         self.assertIsNone(w["raw"])
         self.assertIsNone(w["tilt"])
+        self.assertIsNone(w["gait"])  # older firmware: no gait / moving
+        self.assertIsNone(w["moving"])
+        w = ir.parse_wt(WT_LINE + " g -0.19 m 0")
+        self.assertAlmostEqual(w["gait"], -0.19)
+        self.assertIs(w["moving"], False)
+        self.assertIs(ir.parse_wt(WT_LINE + " g 0.62 m 1")["moving"], True)
+        self.assertIsNone(ir.parse_wt(WT_LINE + " g 0.62 m -1")["moving"])
         for bad in ("# wt", "# wt x - -", "# wt 7 - - r 0.02 j", "# wt 7 - - r 0.02 j 0.1 d 0.1 s 0.1 2 a 0.1 2 w 1",
                     "# wt 7 - - q 1 r 0.02 j 0.1 d 0.1 s 0.1 2 a 0.1 2 w 1 t 3", "# imu 1 2 3 4"):
             self.assertIsNone(ir.parse_wt(bad), bad)

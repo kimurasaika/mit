@@ -235,6 +235,44 @@ class RunTests(unittest.TestCase):
         self.assertIn("calibration reloaded", text)
         self.assertIn("~ 1.00 m", text.splitlines()[-1])
 
+    def test_mqtt_sends_pos_per_band(self):
+        sent = []
+
+        class FakePub:
+            def __init__(self, hostport, say):
+                self.hostport, self.sent = hostport, 0
+                say("fake mqtt %s" % hostport)
+
+            def send(self, dev, d):
+                sent.append((dev, d))
+                self.sent += 1
+                return True
+
+            def stop(self):
+                sent.append("stopped")
+
+        clock = Clock()
+        sc, sleep = make_scanner(lambda t, on_adv: on_adv("arm-fab0", -66, 9, "SF-arm-fab0"), clock)
+        out = io.StringIO()
+        args = br.parse_args(["--cal", self.cal, "--secs", "6", "--mqtt"])
+        code = asyncio.run(br.run(args, scanner_cls=sc, clock=clock, out=out, sleep=sleep, publisher_cls=FakePub))
+        self.assertEqual(code, 0)
+        self.assertIn("fake mqtt 127.0.0.1:1883", out.getvalue())
+        self.assertEqual(sent[-1], "stopped")
+        self.assertTrue(len(sent) >= 4)
+        self.assertTrue(all(dev == "arm-fab0" and 0 < d < 10 for dev, d in sent[:-1]))
+        self.assertIn("cmd pos sent: %d" % (len(sent) - 1), out.getvalue())
+        # the payload the firmware parses (json_io: cmd pos, d 0..200)
+        self.assertEqual(json.loads(br.pos_cmd(2.345)), {"v": 1, "type": "cmd", "cmd": "pos", "d": 2.35})
+        self.assertEqual(json.loads(br.pos_cmd(900))["d"], 200.0)
+        self.assertEqual(br.parse_args(["--mqtt", "10.0.0.5:1884"]).mqtt, "10.0.0.5:1884")
+        self.assertIsNone(br.parse_args([]).mqtt)
+        # no position while calibrating
+        sent.clear()
+        args = br.parse_args(["--cal", self.cal, "--calibrate", "1.0", "--secs", "3", "--mqtt"])
+        asyncio.run(br.run(args, scanner_cls=sc, clock=clock, out=io.StringIO(), sleep=sleep, publisher_cls=FakePub))
+        self.assertEqual(sent, [])
+
     def test_args(self):
         with self.assertRaises(SystemExit):
             br.parse_args(["--truth", "0"])

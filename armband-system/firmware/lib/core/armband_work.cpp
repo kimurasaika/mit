@@ -22,12 +22,13 @@ WorkTask ArmbandApp::workTask() const {
 void ArmbandApp::workImu(float ax, float ay, float az, uint32_t now) {
   if (workLastMs_ && now - workLastMs_ > IMU_STALE_MS) wt_.reset();  // a gap: the window restarts
   workLastMs_ = now;
-  char t[96];
+  char t[128];
   if (recOn_) {
     snprintf(t, sizeof(t), "imu %lu %ld %ld %ld", (unsigned long)now, lroundf(ax * 1000.0f), lroundf(ay * 1000.0f),
              lroundf(az * 1000.0f));
     log(t);
   }
+  wt_.setMoving(posm_.moving(now));
   if (!wt_.push(ax, ay, az)) return;
   const WorkFeatures& f = wt_.features();
   if (recOn_) {
@@ -38,16 +39,18 @@ void ArmbandApp::workImu(float ax, float ay, float az, uint32_t now) {
       snprintf(tl, sizeof(tl), "%.0f", (double)f.tiltDeg);
     else
       snprintf(tl, sizeof(tl), "-");
-    snprintf(t, sizeof(t), "wt %lu %s %s r %.2f j %.3f d %.2f s %.2f %.2f a %.2f %.2f w %.1f t %s", (unsigned long)now,
-             rn ? rn : "-", cn ? cn : "-", (double)f.magRange, (double)f.jerk, (double)f.dynRms, (double)f.stepAc,
-             (double)f.stepHz, (double)f.armAc, (double)f.armHz, (double)f.swingDeg, tl);
+    snprintf(t, sizeof(t), "wt %lu %s %s r %.2f j %.3f d %.2f s %.2f %.2f a %.2f %.2f w %.1f t %s g %.2f m %d",
+             (unsigned long)now, rn ? rn : "-", cn ? cn : "-", (double)f.magRange, (double)f.jerk, (double)f.dynRms,
+             (double)f.stepAc, (double)f.stepHz, (double)f.armAc, (double)f.armHz, (double)f.swingDeg, tl,
+             (double)f.gait, (int)f.moving);
     log(t);
   }
   if (wt_.task() != workPrev_) {
     workPrev_ = wt_.task();
     const char* n = workTaskName(workPrev_);
-    snprintf(t, sizeof(t), "work_task %s (arm %.2f @ %.1f Hz, jerk %.2f g, swing %.0f deg)", n ? n : "none",
-             (double)f.armAc, (double)f.armHz, (double)f.jerk, (double)f.swingDeg);
+    snprintf(t, sizeof(t), "work_task %s (arm %.2f @ %.1f Hz, jerk %.2f g, swing %.0f deg, gait %.2f, moving %d)",
+             n ? n : "none", (double)f.armAc, (double)f.armHz, (double)f.jerk, (double)f.swingDeg, (double)f.gait,
+             (int)f.moving);
     log(t);
   }
 }
@@ -57,6 +60,18 @@ void ArmbandApp::workTick(uint32_t now) {
     recOn_ = false;
     sendSimpleEvent("imu_rec", "off timeout");
   }
+}
+
+void ArmbandApp::posCommand(float d, uint32_t now) {
+  posm_.push(d, now);
+  const int8_t m = posm_.moving(now);
+  if (m == posPrev_) return;
+  posPrev_ = m;
+  char t[96];
+  const float s = posm_.spread(now);
+  snprintf(t, sizeof(t), "pos: %s (tag %.1f m, spread %.1f m in %lu s)", m == 1 ? "moving" : m == 0 ? "staying" : "unknown",
+           (double)d, isfinite(s) ? (double)s : 0.0, (unsigned long)(POS_WIN_MS / 1000));
+  log(t);
 }
 
 void ArmbandApp::recCommand(bool on, int ttlS, uint32_t now) {

@@ -1923,8 +1923,11 @@ search therefore takes the shortest lag that is a local peak within 60 % of the 
 | `arm` | the same on the vector a - mean: the arm's own rhythm |
 | `swing` | RMS angle of the 200 ms smoothed direction to the window mean (deg) |
 | `tilt` | window mean direction vs the calibrated stand reference (deg; none without it) |
+| `gait` | ac(2T) - ac(T) of the vector, T = the \|a\| step lag (0 without a step rhythm >= 0.20) |
+| `moving` | from the tag position (`cmd pos`): 1 moved, 0 stayed, -1 unknown |
 
-**Rules.** `hammer` = arm rhythm >= 0.35 at 1.6-3.6 Hz, `dyn` >= 0.30 g, `jerk` >= 0.15 g.
+**Rules.** `hammer` = arm rhythm >= 0.35 at 1.6-3.6 Hz, `dyn` >= 0.30 g, `jerk` >= 0.15 g,
+`gait` < 0.40 and `moving` not 1.
 `carry` = step rhythm >= 0.30 at 1.4-2.6 Hz, 0.12 <= `range` < 0.9 g, `swing` <= 12 deg,
 `jerk` < 0.15 g and `tilt` 15-75 deg (needs a stand reference: the calibrated one, or on
 the kit band the built-in one while no pose is calibrated, section 17). Reported
@@ -1948,10 +1951,44 @@ carry in 31,189 windows of light / moderate / heavy work and rest; the whole ban
 | carrying (arm 31 deg forward) | 0.37 | 0.068 | 0.15 | 0.83 @ 1.8 | 2.1 | carry |
 | jogging | 1.28 | 0.383 | 0.62 | 0.81 @ 1.4 | 14.4 | none (arm rate < 1.6 Hz) |
 
+**Hammer vs walking / running (2026-12-17).** On the band, walking and running read as
+hammer: fast steps put the step bounce and the heel strikes inside the strike band, and
+the arm vector's rhythm is then the step rate. Two vetoes on the hammer rule:
+
+- *gait index* (IMU only). Walking and running swing the arm once per stride (two steps);
+  the body bounces once per step; a hammer swing and its jolt share one period. With T =
+  the \|a\| step lag, `gait` = ac(2T) - ac(T) of the vector: the arm is out of phase after
+  one step and back in phase after two, so walking / running give 0.5-0.6 and hammering
+  -0.2..0 (synthetic). `gait` >= `WT_GAIT_MAX` (0.40) = never hammer. It cannot see steps
+  with little arm swing (brisk walking 0.16, fast heavy steps -0.05): the arm's own swing
+  is a pendulum near its natural rate, whose tangential and gravity parts nearly cancel.
+- *tag position*. `hub/tools/ble_range.py --mqtt` sends each band its BLE distance to the
+  laptop pole once a second (`cmd pos`, `d` in m). `PosMotion` keeps the last 10 s; the
+  wearer is `moving` when the medians of 3 consecutive distances spread >= `POS_MOVE_M`
+  (1.5 m) in `POS_WIN_MS` (10 s): one outlier cannot do it, standing still with +-0.8 m
+  BLE noise does not. No `cmd pos` for `POS_STALE_MS` (4 s) = unknown, and the IMU rules
+  alone decide. One pole sees only the distance: walking around it at the same radius looks
+  still, and a wearer hammering while the BLE reading jumps by more than 1.5 m (a body in
+  the way) loses the hammer for those windows. Telemetry carries only `pos_moving`, never
+  the distance (privacy rule).
+
+| synthetic (60 s), raw windows | arm ac @ Hz | gait | IMU rules before | now | tag moving |
+|---|---|---|---|---|---|
+| walking | 0.30 @ 1.8 | 0.62 | none | none | none |
+| brisk walking | 0.63 @ 2.0 | 0.16 | none | none | none |
+| jogging | 0.81 @ 1.4 | 0.52 | none | none | none |
+| running, 1.7 strides / s | 0.79 @ 1.7 | 0.57 | hammer 57 / 57 | none | none |
+| fast heavy steps, little swing | 0.70 @ 2.2 | -0.05 | hammer 57 / 57 | hammer 57 / 57 | none |
+| hammering | 0.68 @ 2.0 | -0.19 | hammer | hammer | (not moving) |
+| hammering, no impact seen | 0.84 @ 2.0 | -0.11 | hammer | hammer | (not moving) |
+
+The motions are a pendulum model, not people: check `gait` and `m` in the `# wt` lines of
+an `imu_rec` recording (walking, running, hammering) before trusting the 0.40 threshold.
+
 **Known limits.** Every threshold is an estimate from a model, not from people: record
-first. The band must be on the hammer arm (the holding arm barely moves). Fast running
-(arm swing >= 1.6 Hz) can read as hammer; walking with the hands in front (phone) can read
-as carry; standing still holding a box reads as `sit` with no task (no steps). Lifting
+first. The band must be on the hammer arm (the holding arm barely moves). Fast steps with
+little arm swing still read as hammer without a tag position (above); walking with the
+hands in front (phone) can read as carry; standing still holding a box reads as `sit` with no task (no steps). Lifting
 itself (floor to table) is not detected: one upper-arm sensor cannot see the trunk bend.
 Display only: risk, alerts, the work level and the fall flow are unchanged.
 

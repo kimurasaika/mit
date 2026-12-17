@@ -5,6 +5,7 @@ The band streams its calibrated 25 Hz accelerometer samples only while recording
 USB Serial log lines that never go to MQTT:
   # imu <band ms> <x mg> <y mg> <z mg>
   # wt <band ms> <raw task> <held task> r <range> j <jerk> d <dyn> s <step ac> <step Hz> a <arm ac> <arm Hz> w <swing> t <tilt>
+       [g <gait index> m <tag moving 1|0|-1>]   (firmware after 2026-12-17)
 This tool turns recording on for each step of a plan, labels the lines with what the person is doing, writes two CSV
 files and prints, per label, how the band's rules judged the windows and the median of each feature: the numbers to
 move the WT_* thresholds in firmware/lib/core/work_task.h.
@@ -41,6 +42,7 @@ NO_DATA_S = 4.0          # a step that got no IMU line after this long: stop and
 LABEL_RE = re.compile(r"^[a-z0-9_-]{1,24}$")
 SUGGESTED = ("hammer", "carry", "walk", "still", "sit", "lift", "other")
 WT_KEYS = ("r", "j", "d", "s", "a", "w", "t")
+WT_OPT_KEYS = ("g", "m")  # newer firmware: gait index, tag moving (1 / 0 / -1 unknown)
 
 INSTRUCTIONS = {
     "hammer": "Hammer nails (or swing a hammer on a block) with the arm that wears the band.",
@@ -103,7 +105,8 @@ def _f(x):
 
 def parse_wt(line):
     """'# wt <ms> <raw> <held> r .. j .. d .. s <ac> <hz> a <ac> <hz> w .. t <deg|->' -> dict; None otherwise.
-    Keys: ms, raw, task ('-' = none -> None), range, jerk, dyn, step_ac, step_hz, arm_ac, arm_hz, swing, tilt."""
+    Keys: ms, raw, task ('-' = none -> None), range, jerk, dyn, step_ac, step_hz, arm_ac, arm_hz, swing, tilt,
+    gait (None on older firmware), moving (True / False / None = unknown or older firmware)."""
     if not line.startswith(WT_PREFIX):
         return None
     w = line[len(WT_PREFIX):].split()
@@ -117,7 +120,7 @@ def parse_wt(line):
             if k in ("s", "a"):
                 vals[k] = (_f(rest[i + 1]), _f(rest[i + 2]))
                 i += 3
-            elif k in WT_KEYS:
+            elif k in WT_KEYS or k in WT_OPT_KEYS:
                 vals[k] = _f(rest[i + 1])
                 i += 2
             else:
@@ -128,7 +131,8 @@ def parse_wt(line):
         return None
     return {"ms": ms, "raw": None if raw == "-" else raw, "task": None if task == "-" else task,
             "range": vals["r"], "jerk": vals["j"], "dyn": vals["d"], "step_ac": vals["s"][0], "step_hz": vals["s"][1],
-            "arm_ac": vals["a"][0], "arm_hz": vals["a"][1], "swing": vals["w"], "tilt": vals["t"]}
+            "arm_ac": vals["a"][0], "arm_hz": vals["a"][1], "swing": vals["w"], "tilt": vals["t"],
+            "gait": vals.get("g"), "moving": {1: True, 0: False}.get(vals.get("m"))}
 
 
 def imu_rec_event(line):
@@ -177,10 +181,10 @@ def summarize(imu_rows, wt_rows):
         out.append("%-8s %5d samples %6.1f s (%4.1f Hz) | band: %s" % (lab, len(imu), secs, rate, judged))
         if wt:
             med = {k: median([r[k] for r in wt]) for k in ("range", "jerk", "dyn", "arm_ac", "arm_hz", "step_hz",
-                                                           "swing", "tilt")}
+                                                           "swing", "tilt", "gait")}
             out.append("         medians: range %s g, jerk %s g, dyn %s g, arm %s @ %s Hz, steps %s Hz, swing %s deg, "
-                       "tilt %s deg" % tuple(_fmt(med[k]) for k in ("range", "jerk", "dyn", "arm_ac", "arm_hz",
-                                                                    "step_hz", "swing", "tilt")))
+                       "tilt %s deg, gait %s" % tuple(_fmt(med[k]) for k in ("range", "jerk", "dyn", "arm_ac", "arm_hz",
+                                                                             "step_hz", "swing", "tilt", "gait")))
     return out
 
 
@@ -295,7 +299,7 @@ def record_step(band, label, secs, imu_rows, wt_rows, t0, clock=time.monotonic):
 
 IMU_COLS = ("pc_s", "band_ms", "ax_mg", "ay_mg", "az_mg", "label")
 WT_COLS = ("pc_s", "ms", "label", "raw", "task", "range", "jerk", "dyn", "step_ac", "step_hz", "arm_ac", "arm_hz",
-           "swing", "tilt")
+           "swing", "tilt", "gait", "moving")
 
 
 def write_csv(path, cols, rows):

@@ -124,6 +124,26 @@ void WorkTaskDetector::computeFeatures(const float (*ring)[3], int start, const 
   bestLag(acM, f.stepAc, f.stepHz);
   bestLag(acV, f.armAc, f.armHz);
 
+  // gait index: walking / running swing the arm once per two steps (see work_task.h)
+  f.gait = 0;
+  if (f.stepAc >= WT_GAIT_STEP_AC && f.stepHz > 0) {
+    const int T = (int)lroundf((float)FS / f.stepHz);
+    if (T >= 1 && 2 * T <= WIN - 20) {
+      double c1 = 0, c2 = 0;
+      for (int j = 0; j + 2 * T < WIN; ++j) {
+        const float* p = ring[(start + j) % WIN];
+        const float* q1 = ring[(start + j + T) % WIN];
+        const float* q2 = ring[(start + j + 2 * T) % WIN];
+        for (int c = 0; c < 3; ++c) {
+          c1 += (double)(p[c] - mu[c]) * (q1[c] - mu[c]);
+          c2 += (double)(p[c] - mu[c]) * (q2[c] - mu[c]);
+        }
+      }
+      const double n = (double)(WIN - 2 * T), var = denV / WIN;  // same pairs at both lags
+      f.gait = (float)((c2 - c1) / n / var);
+    }
+  }
+
   // window mean direction, arm swing around it, tilt from the stand reference
   const float sn = sqrtf(sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]);
   if (!(sn > 1e-6f)) return;
@@ -148,7 +168,7 @@ void WorkTaskDetector::computeFeatures(const float (*ring)[3], int start, const 
 
 WorkTask WorkTaskDetector::classify(const WorkFeatures& f) {
   if (f.armAc >= WT_HAM_AC_MIN && f.armHz >= WT_HAM_HZ_MIN && f.armHz <= WT_HAM_HZ_MAX && f.dynRms >= WT_HAM_DYN_G &&
-      f.jerk >= WT_HAM_JERK_G)
+      f.jerk >= WT_HAM_JERK_G && f.gait < WT_GAIT_MAX && f.moving != 1)
     return WorkTask::Hammer;
   if (isfinite(f.tiltDeg) && f.stepAc >= WT_CARRY_AC_MIN && f.stepHz >= WT_CARRY_HZ_MIN &&
       f.stepHz <= WT_CARRY_HZ_MAX && f.magRange >= WT_CARRY_RANGE_MIN_G && f.magRange < WT_CARRY_RANGE_MAX_G &&
@@ -166,6 +186,7 @@ bool WorkTaskDetector::push(float ax, float ay, float az) {
   ++n_;
   if (n_ < (uint32_t)WIN || (n_ - WIN) % HOP != 0) return false;
   computeFeatures(a_, (int)(n_ % WIN), hasRef_ ? ref_ : nullptr, f_);
+  f_.moving = moving_;
   raw_ = classify(f_);
   if (raw_ == cur_) {
     candN_ = offN_ = 0;
@@ -188,6 +209,42 @@ bool WorkTaskDetector::push(float ax, float ay, float az) {
     }
   }
   return true;
+}
+
+// ---- PosMotion ----------------------------------------------------------------
+void PosMotion::push(float d, uint32_t now) {
+  if (!(d >= 0.0f && d < 200.0f)) return;
+  d_[head_] = d;
+  t_[head_] = now;
+  head_ = (head_ + 1) % kN;
+  if (n_ < kN) ++n_;
+  last_ = now;
+}
+
+float PosMotion::spread(uint32_t now) const {
+  // samples inside the window, oldest first
+  float v[kN];
+  int m = 0;
+  for (int i = 0; i < n_; ++i) {
+    const int k = (head_ - n_ + i + kN) % kN;
+    if (now - t_[k] <= POS_WIN_MS) v[m++] = d_[k];
+  }
+  if (m < 3) return NAN;
+  float lo = 1e9f, hi = -1e9f;
+  for (int i = 0; i + 2 < m; ++i) {  // median of each 3 in a row
+    float a = v[i], b = v[i + 1], c = v[i + 2];
+    const float med = fmaxf(fminf(a, b), fminf(fmaxf(a, b), c));
+    lo = fminf(lo, med);
+    hi = fmaxf(hi, med);
+  }
+  return hi - lo;
+}
+
+int8_t PosMotion::moving(uint32_t now) const {
+  if (!fresh(now)) return -1;
+  const float s = spread(now);
+  if (!isfinite(s)) return -1;
+  return s >= POS_MOVE_M ? 1 : 0;
 }
 
 }  // namespace core

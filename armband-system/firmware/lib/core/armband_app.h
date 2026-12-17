@@ -111,6 +111,7 @@ class ArmbandApp {
   WorkTask workTask() const;                        // telemetry "work_task" (None = null)
   const WorkTaskDetector& workDetector() const { return wt_; }
   bool imuRec() const { return recOn_; }            // cmd imu_rec: raw samples on USB Serial
+  const PosMotion& posMotion() const { return posm_; }
 
  private:
   void tick(uint32_t now);
@@ -268,8 +269,11 @@ class ArmbandApp {
   void workImu(float ax, float ay, float az, uint32_t now);  // every calibrated IMU sample
   void workTick(uint32_t now);                               // 1 Hz: recording timeout
   void recCommand(bool on, int ttlS, uint32_t now);          // cmd imu_rec
+  void posCommand(float d, uint32_t now);                    // cmd pos (tag distance, work_task.h)
   const char* actTag() const;  // OLED activity row end: HAM / BOX / STD / SIT / LIE / ?, nullptr = none
   WorkTaskDetector wt_;
+  PosMotion posm_;                      // cmd pos: is the wearer walking somewhere?
+  int8_t posPrev_ = -1;                 // last logged moving state
   WorkTask workPrev_ = WorkTask::None;  // last logged task
   uint32_t workLastMs_ = 0;             // last sample (a gap restarts the window)
   bool recOn_ = false;

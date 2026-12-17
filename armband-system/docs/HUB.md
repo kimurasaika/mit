@@ -382,7 +382,9 @@ in the room: `--calibrate 1.0` (band 1.0 m away, 15 s) sets `A`, a second distan
 strength only, so the body, the band's side and walls move it by a factor 2-3; Windows reports only ~1
 advertisement per second per device, so a reading settles in a few seconds. `--web` also serves one big number
 (distance, zone colour) at `http://127.0.0.1:8099/`, readable across the room (`--bind 0.0.0.0` to open it
-on a phone on the same network); a running page picks up a `--calibrate` done in another window. The hub
+on a phone on the same network); a running page picks up a `--calibrate` done in another window. `--mqtt`
+(broker `127.0.0.1:1883` by default) sends each band its distance once a second as `cmd pos`: the band then
+knows when the wearer walks somewhere and stops reading the steps as hammering (ALGORITHMS.md section 18). The hub
 does not use it yet.
 
 **Work task and raw IMU recording.** Armband telemetry may carry `work_task` (`hammer` / `carry` / null, ALGORITHMS.md section 18); the hub stores it in `raw` like `pose`. To tune those rules, `python tools\imu_record.py --serial COM8 --plan still:20,walk:40,carry:40,hammer:60` records labelled samples straight from the band (stop `hub.py --serial` first: the tool needs the port). If a band records while the hub reads its port, the hub counts the `# imu` / `# wt` lines (`counts.imu_rec`) and does not keep them as the device's log lines.
