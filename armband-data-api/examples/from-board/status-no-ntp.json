@@ -1,0 +1,1 @@
+{"v":1,"type":"status","dev":"arm-90","role":"armband","seq":2,"ts":0,"tsync":false,"fw":"0.1.0","online":true,"uptime_s":0,"sensors":{"ppg":false,"skin":false,"imu":false,"amb":false,"globe":false},"bat_v":null,"rssi":null,"ip":null,"sim":false,"io":{"vib":false,"buzzer":false,"button":false,"oled":false}}

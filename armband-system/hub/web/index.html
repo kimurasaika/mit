@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SafeFlow heat-strain monitor</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><strong>SafeFlow</strong> <span>heat-strain monitor</span></div>
+    <div class="meta">
+      <span id="conn" class="pill bad">connecting</span>
+      <span id="clock" class="pill">device time --:--:--</span>
+      <span id="sources" class="pill"></span>
+      <label class="pill">chart window
+        <select id="window">
+          <option value="30">30 min</option>
+          <option value="120">2 h</option>
+          <option value="0" selected>whole shift</option>
+        </select>
+      </label>
+      <span id="counts" class="pill small"></span>
+    </div>
+  </header>
+
+  <section id="alerts" class="alerts hidden" aria-live="assertive" aria-label="Hub alerts"></section>
+  <section id="advisories" class="advisories hidden" aria-live="polite" aria-label="Heat advisories"></section>
+
+  <main class="layout">
+    <section id="workers" class="workers" aria-label="Workers">
+      <p id="empty" class="empty">Waiting for armband data ...</p>
+    </section>
+    <aside class="side">
+      <section id="robots" class="panel" aria-label="Cooling robot"><h2>Cooling robot</h2><p class="muted">No robot data yet.</p></section>
+      <section id="site" class="panel" aria-label="Site environment"><h2>Site environment</h2><p class="muted">Not sent yet.</p></section>
+      <section class="panel feed" aria-label="Events"><h2>Events</h2><ol id="feed"></ol></section>
+    </aside>
+  </main>
+
+  <footer class="foot">No location. No productivity score. Raw sensor streams stay on the armband.</footer>
+
+  <template id="tpl-worker">
+    <article class="card worker">
+      <div class="band">
+        <div class="who">
+          <span class="dev"></span>
+          <span class="badge state"></span>
+          <span class="badge cool hidden">ROBOT COOLING</span>
+          <span class="badge offline hidden">OFFLINE</span>
+          <span class="badge envstale hidden" title="The site globe source is stale: WBGT reasons may be missing, the risk shown may be too low">WBGT UNKNOWN</span>
+          <span class="badge advisory hidden" title="Warning from the environment only and no robot with this worker: rest in the shade, water, lighter work">SHADE / REST</span>
+          <span class="badge demob hidden" title="Demo mode: a built-in virtual worker fills the values this band cannot measure (marked SIM). It turns itself off when the time runs out."></span>
+        </div>
+        <div class="risk"><span class="level">--</span><span class="why"></span></div>
+        <div class="seen"></div>
+      </div>
+      <div class="fallbar hidden" role="alert"></div>
+      <div class="live">
+        <svg class="avatar pose-rest" viewBox="0 0 100 100" role="img" aria-label="Worker pose">
+          <title class="pose-t">Worker pose</title>
+          <line class="ground" x1="8" y1="95" x2="92" y2="95"/>
+          <rect class="armband band-off" x="70" y="88" width="10" height="6" rx="1.5"/>
+          <g class="fig">
+            <g class="limb leg-l"><line x1="50" y1="58" x2="50" y2="88"/></g>
+            <g class="limb leg-r"><line x1="50" y1="58" x2="50" y2="88"/></g>
+            <g class="limb arm-r"><line x1="50" y1="30" x2="50" y2="54"/></g>
+            <line class="torso" x1="50" y1="25" x2="50" y2="58"/>
+            <circle class="head" cx="50" cy="15" r="8"/>
+            <g class="limb arm-l"><line x1="50" y1="30" x2="50" y2="54"/><rect class="armband" x="46" y="34" width="8" height="7" rx="1.5"/></g>
+          </g>
+        </svg>
+        <div class="hwchips" aria-label="Hardware on this band"></div>
+      </div>
+      <div class="metrics">
+        <div class="m">
+          <label>Heart rate <em class="simtag sim-hr hidden" title="Simulated by the demo virtual worker: no PPG sensor on this band">SIM</em></label>
+          <div class="v"><span class="hr-v">--</span><small>bpm</small></div>
+          <div class="sub hr-trust"></div>
+        </div>
+        <div class="m">
+          <label>Core temp <em>ESTIMATED</em> <em class="simtag sim-core hidden" title="The demo virtual worker's core temperature (the estimator cannot follow a demo scenario that fast)">SIM</em></label>
+          <div class="v"><span class="core-v">--</span><small class="core-sd"></small><small>&deg;C</small></div>
+          <div class="sub core-sub">from heart rate, not measured</div>
+        </div>
+        <div class="m">
+          <label>Skin temp <em class="simtag sim-skin hidden" title="Simulated by the demo virtual worker: no skin sensor on this band">SIM</em></label>
+          <div class="v"><span class="skin-v">--</span><small>&deg;C</small></div>
+          <div class="sub skin-sub">on the arm</div>
+        </div>
+        <div class="m psi">
+          <label>Strain (PSI 0-10)</label>
+          <div class="gauge"><div class="fill"></div><div class="mark"></div></div>
+          <div class="scale"><span>0</span><span>3</span><span>5</span><span>7</span><span>10</span></div>
+          <div class="sub psi-v"></div>
+        </div>
+        <div class="m">
+          <label>WBGT <em>ESTIMATED</em></label>
+          <div class="v"><span class="wbgt-v">--</span><small>&deg;C</small></div>
+          <div class="sub wbgt-lim"></div>
+          <div class="sub sun-sub"></div>
+        </div>
+        <div class="m">
+          <label>Heat index</label>
+          <div class="v"><span class="hi-v">--</span><small>&deg;C</small></div>
+          <div class="sub hw"></div>
+        </div>
+        <div class="m">
+          <label>Air temp</label>
+          <div class="v"><span class="amb-v">--</span><small>&deg;C</small></div>
+          <div class="sub amb-src"></div>
+        </div>
+        <div class="m">
+          <label>Humidity</label>
+          <div class="v"><span class="rh-v">--</span><small>%RH</small></div>
+          <div class="sub rh-src"></div>
+        </div>
+        <div class="m">
+          <label>Activity</label>
+          <div class="v word"><span class="act-v">--</span></div>
+          <div class="sub act"></div>
+          <div class="sub xyz acc-xyz"></div>
+        </div>
+      </div>
+      <div class="truth hidden"></div>
+      <div class="charts">
+        <figure><figcaption>Heart rate, bpm <span class="key"><i class="k-line"></i>trusted <i class="k-dot"></i>untrusted <i class="k-line k-sim"></i>demo SIM <i class="k-dash"></i>sim truth</span></figcaption><canvas class="c-hr"></canvas></figure>
+        <figure><figcaption>Core temp, &deg;C, ESTIMATED <span class="key"><i class="k-band"></i>&plusmn;1 SD <i class="k-line k-sim"></i>demo SIM <i class="k-dash"></i>sim truth</span></figcaption><canvas class="c-core"></canvas></figure>
+        <figure><figcaption>WBGT, &deg;C, ESTIMATED <span class="key"><i class="k-line k-wbgt"></i>WBGT <i class="k-line k-lim"></i>Thai limit (work level)</span></figcaption><canvas class="c-wbgt"></canvas></figure>
+      </div>
+      <details class="controls">
+        <summary>Controls</summary>
+        <div class="ctl-row">
+          <button type="button" class="btn vib">Vibrate test</button>
+          <form class="profile">
+            <label>Resting HR <input name="hr_rest" type="number" min="40" max="110" value="68"></label>
+            <label>Age <input name="age" type="number" min="15" max="80" value="32"></label>
+            <label>Work <select name="work">
+              <option value="auto">auto (IMU)</option>
+              <option value="light">light</option>
+              <option value="moderate">moderate</option>
+              <option value="heavy">heavy</option>
+            </select></label>
+            <button type="submit" class="btn">Send profile</button>
+          </form>
+        </div>
+        <div class="ctl-msg"></div>
+      </details>
+      <details class="controls democtl">
+        <summary>Demo (virtual worker, fall test)</summary>
+        <div class="ctl-row">
+          <label>Run for <select class="d-ttl" aria-label="Demo time">
+            <option value="300">5 min</option>
+            <option value="900" selected>15 min</option>
+            <option value="1800">30 min</option>
+            <option value="3600">60 min</option>
+          </select></label>
+          <button type="button" class="btn go" data-c='{"cmd":"demo","on":true}'>Demo on</button>
+          <button type="button" class="btn" data-c='{"cmd":"demo","on":false}'>Demo off</button>
+        </div>
+        <div class="ctl-row">
+          <button type="button" class="btn" data-c='{"cmd":"scn","name":"fever"}' title="Core +1.0 C, heart rate follows">Fever</button>
+          <button type="button" class="btn" data-c='{"cmd":"scn","name":"dehydrated"}' title="Heart rate +20 bpm, core +0.3 C">Dehydrated</button>
+          <button type="button" class="btn" data-c='{"cmd":"scn","name":"heatstroke"}' title="Core rises fast towards 40.5 C">Heatstroke</button>
+          <button type="button" class="btn" data-c='{"cmd":"scn","name":"clear"}' title="Remove every scenario">Clear</button>
+          <button type="button" class="btn" data-c='{"cmd":"profile","work":"heavy"}' title="Profile work override = heavy (same as Controls)">Heavy work</button>
+          <button type="button" class="btn" data-c='{"cmd":"profile","work":"auto"}' title="Profile work override = auto: work level from the IMU again">Work auto</button>
+        </div>
+        <div class="ctl-row">
+          <button type="button" class="btn stop" data-c='{"cmd":"fall","action":"test"}' title="Start the fall flow as if a fall was detected">Fall test</button>
+          <button type="button" class="btn" data-c='{"cmd":"fall","action":"cancel"}' title="Cancel a fall check / countdown, or clear HELP">Cancel alert</button>
+        </div>
+        <p class="sub">Scenarios add up; a scenario also turns demo on. Real sensors stay real; values from the virtual worker are marked SIM.</p>
+        <div class="ctl-msg d-msg" aria-live="polite"></div>
+      </details>
+    </article>
+  </template>
+
+  <script src="/app.js"></script>
+</body>
+</html>

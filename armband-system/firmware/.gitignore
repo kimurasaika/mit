@@ -1,0 +1,4 @@
+# PlatformIO build output and downloaded libraries
+.pio/
+# real Wi-Fi / MQTT credentials (template: include/secrets.example.h)
+include/secrets.h

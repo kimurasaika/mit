@@ -1,0 +1,1 @@
+{"v":1,"type":"status","dev":"arm-02","role":"armband","seq":46,"ts":1797383130000,"tsync":true,"fw":"0.1.0","online":true,"uptime_s":330,"sensors":{"ppg":true,"skin":true,"imu":true,"amb":true,"globe":true},"bat_v":null,"rssi":-61,"ip":"192.168.43.57","sim":false,"io":{"vib":true,"buzzer":true,"button":true,"oled":true}}
