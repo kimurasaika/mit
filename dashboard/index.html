@@ -81,6 +81,8 @@ svg{display:block;width:100%;height:70px}
 .plan{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
 .cstats div{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line);font-size:13px}
 .cstats b{font-size:15px}.cstats .hint{font-size:11px;color:var(--muted);border:0;display:block;padding-top:8px}
+.gfilter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px 0;font-size:12px;color:var(--muted)}
+.gfilter label{display:flex;gap:5px;align-items:center}.gfilter select,.gfilter input,.gfilter button{font-size:12px;padding:4px 8px}
 .foot{color:var(--muted);font-size:11px;padding:0 20px 20px;max-width:1500px;margin:0 auto}
 </style>
 </head>
@@ -112,7 +114,31 @@ svg{display:block;width:100%;height:70px}
       </div>
     </div>
     <div class="panel">
-      <div class="ph">Workers <small>tap a card for detail · sorted by risk</small></div>
+      <div class="ph">Workers <small id="gridCount">tap a card for detail</small></div>
+      <div class="gfilter">
+        <label>Sort <select id="gSort">
+          <option value="risk">Risk (highest first)</option>
+          <option value="fatigue">Fatigue (lowest battery first)</option>
+          <option value="core">Core temp (highest first)</option>
+          <option value="hr">Heart rate (highest first)</option>
+          <option value="work">Work hours (longest first)</option>
+          <option value="break">Since break (longest first)</option>
+          <option value="id">Tag id (A–Z)</option>
+        </select></label>
+        <label>Risk <select id="gRisk">
+          <option value="">All</option><option value="danger">Danger</option><option value="warning">Warning</option>
+          <option value="caution">Caution</option><option value="ok">OK</option><option value="off">Offline</option>
+        </select></label>
+        <label>Fatigue <select id="gFat">
+          <option value="">All</option><option value="Exhausted">Exhausted</option><option value="Very tired">Very tired</option>
+          <option value="Tired">Tired</option><option value="Fresh">Fresh</option>
+        </select></label>
+        <label>State <select id="gState">
+          <option value="">All</option><option value="working">Working</option><option value="resting">Resting</option><option value="removed">Band off</option>
+        </select></label>
+        <input id="gSearch" placeholder="Tag id…" size="8">
+        <button id="gReset">Reset</button>
+      </div>
       <div class="grid" id="grid"></div>
     </div>
   </section>
@@ -245,7 +271,20 @@ function render(){
     <div><span>Heat index</span><b>${fmt(med("hi"))} °C</b></div>
     <div><span>Sun (globe)</span><b>${fmt(med("globe"))} °C</b></div>`;
 
-  document.getElementById("grid").innerHTML = devs.map(d => card(d)).join("");
+  // worker grid: filter + sort (KPIs above still count everyone)
+  const G = id => document.getElementById(id).value;
+  const num = (v, dflt) => v == null ? dflt : v;
+  const KEY = {
+    risk: d => -rank(d), fatigue: d => num(W[d].rec, 999), core: d => -num(W[d].t?.core, -99), hr: d => -num(W[d].t?.hr_ok ? W[d].t.hr : null, -999),
+    work: d => -(W[d].workMs||0), break: d => -(W[d].workSince ? now()-W[d].workSince : -1), id: () => 0 };
+  const sk = G("gSort"), q = document.getElementById("gSearch").value.trim().toLowerCase();
+  const shown = devs.filter(d => {
+    const x = W[d], f = fatigueLevel(x);
+    return (!G("gRisk") || effRisk(x) === G("gRisk")) && (!G("gFat") || f?.name === G("gFat"))
+        && (!G("gState") || x.t?.state === G("gState")) && (!q || d.toLowerCase().includes(q));
+  }).sort((a,b) => KEY[sk](a)-KEY[sk](b) || rank(b)-rank(a) || a.localeCompare(b));
+  document.getElementById("gridCount").textContent = `${shown.length} of ${devs.length} · tap a card for detail`;
+  document.getElementById("grid").innerHTML = shown.length ? shown.map(d => card(d)).join("") : `<div class="empty">No worker matches the filter</div>`;
   document.querySelectorAll(".card").forEach(el => el.onclick = () => { selected = el.dataset.dev; render(); });
 
   const un = alerts.filter(a=>!a.ack).length;
@@ -569,6 +608,9 @@ document.getElementById("simBtn").onclick = e => {
   e.target.classList.toggle("primary", sim.on);
 };
 document.getElementById("fallBtn").onclick = () => sim.fall();
+["gSort","gRisk","gFat","gState"].forEach(id => document.getElementById(id).onchange = render);
+document.getElementById("gSearch").oninput = render;
+document.getElementById("gReset").onclick = () => { ["gRisk","gFat","gState","gSearch"].forEach(id => document.getElementById(id).value = ""); document.getElementById("gSort").value = "risk"; render(); };
 document.getElementById("heatBtn").onclick = () => sim.spike();
 document.getElementById("themeBtn").onclick = () => {
   const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme==="dark" : matchMedia("(prefers-color-scheme: dark)").matches;
