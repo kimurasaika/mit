@@ -7,6 +7,9 @@
 #include "heat.h"
 
 // OLED page refresh (the page is composed this often; one changed row is written per loop pass)
+#ifndef DISPLAY_FLASH_MS
+#define DISPLAY_FLASH_MS 3000UL  // how long a button-action banner stays on the OLED
+#endif
 #ifndef DISPLAY_PERIOD_MS
 #define DISPLAY_PERIOD_MS 250UL
 #endif
@@ -135,6 +138,8 @@ void ArmbandApp::begin() {
   for (int r = 0; r < kRows; ++r) shownValid_[r] = false;
   if (hal_.display) hal_.display->clear();
   lastPageMs_ = now - DISPLAY_PERIOD_MS;  // first page on the first loop
+  flashOn_ = false;
+  flash_[0] = flashSub_[0] = 0;
   lastImuMs_ = lastSkinMs_ = lastAmbMs_ = lastTickMs_ = lastEctMs_ = lastTelMs_ = lastStatusMs_ = now;
   lastPpgSampleMs_ = lastImuOkMs_ = lastPpgRetryMs_ = lastImuRetryMs_ = now;
   ppgStale_ = imuStale_ = false;
@@ -813,6 +818,15 @@ void ArmbandApp::onClick(uint32_t now) {
   if (!ack_.click(now, p)) return;
   vibe_.stop();
   sendSimpleEvent("alarm_ack", vibePatternName(p));
+  flash(now, "ALARM OK", "Alarm stopped");
+}
+
+void ArmbandApp::flash(uint32_t now, const char* big, const char* sub) {
+  snprintf(flash_, sizeof(flash_), "%s", big);
+  snprintf(flashSub_, sizeof(flashSub_), "%s", sub);
+  flashOn_ = true;
+  flashAt_ = now;
+  lastPageMs_ = now - DISPLAY_PERIOD_MS;  // show it on this loop pass
 }
 
 // One IMU sample into the fall flow. Putting the band on looks like a fall (drop,
@@ -846,11 +860,14 @@ void ArmbandApp::fallEvents() {
   if (fall_.takeCancelled(by)) {
     motion_.resetFall();
     sendSimpleEvent("fall_cancel", fallByName(by));
+    if (by == FallBy::Button) flash(hal_.clock->millis(), "I'M OK", "Fall cancelled");
+    else if (by == FallBy::Hub) flash(hal_.clock->millis(), "CANCEL", "Cancelled by hub");
   }
   if (fall_.takeHelp(src)) sendSimpleEvent("help", fallSrcName(src));
   if (fall_.takeHelpCleared(by)) {
     motion_.resetFall();
     sendSimpleEvent("help_clear", fallByName(by));
+    flash(hal_.clock->millis(), "CLEARED", by == FallBy::Hub ? "Cleared by hub" : "Help cleared");
   }
 }
 
@@ -1018,7 +1035,7 @@ void ArmbandApp::composePage(uint32_t now) {
       rowf(page_[4], "to cancel.");
     } else {
       rowf(page_[0], "HELP!");
-      rowf(page_[2], "Help alert sent");
+      rowf(page_[2], fall_.src() == FallSrc::Button ? "SOS: 2 clicks" : "Help alert sent");
       rowf(page_[3], "Hold button 3 s");
       rowf(page_[4], "to clear.");
     }
@@ -1026,6 +1043,15 @@ void ArmbandApp::composePage(uint32_t now) {
     rowf(page_[7], "%s", head);
     return;
   }
+  if (flashOn_ && now - flashAt_ < DISPLAY_FLASH_MS) {  // banner after a button action
+    pageBig_[0] = true;
+    rowf(page_[0], "%s", flash_);
+    rowf(page_[3], "%s", flashSub_);
+    rowf(page_[6], "%s", demo);
+    rowf(page_[7], "%s", head);
+    return;
+  }
+  flashOn_ = false;
   const uint8_t sim = demoSim();
   const bool removed = wear_.removed();
   rowf(page_[0], "%s", head);

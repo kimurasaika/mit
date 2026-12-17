@@ -1043,6 +1043,34 @@ void test_flow_long_press_clears_help() {
   TEST_ASSERT_EQUAL_INT(0, r.cancels);
 }
 
+// Double click in state none = manual help ("help" "button"); the first click is
+// still the alarm OK; two clicks too far apart are two OKs, no help; the >= 3 s hold clears it.
+void test_flow_double_click_help() {
+  Rig r;
+  r.stillFor(5);
+  auto click = [&](float downS, float upS) { r.pressed = true; r.stillFor(downS); r.pressed = false; r.stillFor(upS); };
+  click(0.15f, 0.2f);
+  TEST_ASSERT_TRUE(r.flow.takeClick());
+  click(0.15f, 0.2f);  // released ~350 ms after the first release
+  TEST_ASSERT_FALSE(r.flow.takeClick());
+  TEST_ASSERT_EQUAL(FallState::Help, r.flow.state());
+  TEST_ASSERT_EQUAL_INT(1, r.helps);
+  TEST_ASSERT_EQUAL(FallSrc::Button, r.helpSrc);
+  TEST_ASSERT_EQUAL_STRING("button", fallSrcName(FallSrc::Button));
+  TEST_ASSERT_EQUAL_UINT16(3000, r.flow.buzzerHz());
+  click(0.15f, 0.2f);  // a short press in help does nothing
+  TEST_ASSERT_EQUAL(FallState::Help, r.flow.state());
+  r.pressed = true; r.stillFor(3.2f); r.pressed = false; r.stillFor(0.4f);  // hold clears it
+  TEST_ASSERT_EQUAL(FallState::None, r.flow.state());
+  // two clicks 1.5 s apart: two OKs, no help
+  click(0.15f, 1.5f);
+  TEST_ASSERT_TRUE(r.flow.takeClick());
+  click(0.15f, 0.3f);
+  TEST_ASSERT_TRUE(r.flow.takeClick());
+  TEST_ASSERT_EQUAL(FallState::None, r.flow.state());
+  TEST_ASSERT_EQUAL_INT(1, r.helps);
+}
+
 // takeClick (the app's alarm OK): only a short press in state none. In check /
 // countdown a press cancels (no click); in help a short press does nothing (no
 // click, help stays: only the >= 3 s hold clears it); a long press, the release
@@ -1518,6 +1546,7 @@ int main(int, char**) {
   RUN_TEST(test_flow_button_cancel);
   RUN_TEST(test_flow_long_press_clears_help);
   RUN_TEST(test_flow_click_only_in_none);
+  RUN_TEST(test_flow_double_click_help);
   RUN_TEST(test_flow_press_held_into_help);
   RUN_TEST(test_flow_hub_cancel_and_clear);
   RUN_TEST(test_flow_gate);

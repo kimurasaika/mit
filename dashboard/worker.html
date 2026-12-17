@@ -143,6 +143,9 @@ function ingest(m){
     S.t = m; if (m.sensors) S.sensors = m.sensors;
   } else if (m.type === "event"){
     if (m.ev === "fall"){ S.fallUntil = now()+5*60*1000; startFallCheck(); }
+    else if (m.ev === "fall_cancel"){ S.fallUntil = 0; if (fallTimer){ clearInterval(fallTimer); fallTimer = null; alarm(false); $("fall").style.display = "none"; } push("ok", m.detail === "moved" ? "Fall alarm cancelled — you moved" : "Fall alarm cancelled on the band"); }
+    else if (m.ev === "help"){ S.fallUntil = now()+5*60*1000; push("danger", m.detail === "button" ? "SOS sent from the band (double click)" : "Help alert sent to your supervisor"); }
+    else if (m.ev === "help_clear"){ S.fallUntil = 0; push("ok","Help alert cleared"); }
     else if (m.ev === "risk_change") push(m.risk, `Status ${TH[m.prev]||m.prev} → ${TH[m.risk]||m.risk}`);
     else if (m.ev === "rest_start") push("ok","Break started");
     else if (m.ev === "removed" && S.t?.state !== "removed") push("warning","Band taken off the arm");

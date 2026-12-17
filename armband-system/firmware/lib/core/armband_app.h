@@ -206,6 +206,11 @@ class ArmbandApp {
   char page_[kRows][17], shown_[kRows][17];
   bool pageBig_[kRows], shownBig_[kRows], shownValid_[kRows];
   uint32_t lastPageMs_;
+  // OLED feedback after a button action (judges / wearer see what the press did)
+  char flash_[9], flashSub_[17];
+  bool flashOn_;
+  uint32_t flashAt_;
+  void flash(uint32_t now, const char* big, const char* sub);
 
   float hrRest_, age_;
   WorkOverride work_;

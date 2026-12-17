@@ -210,6 +210,8 @@ function ingest(m){
   } else if (m.type === "event"){
     if (m.ev === "fall"){ x.fallUntil = now()+5*60*1000; addAlert(m.dev,"fall","danger","Fall detected"); }
     else if (m.ev === "fall_cancel"){ x.fallUntil = 0; alerts.filter(a => a.dev===m.dev && a.kind==="fall" && !a.ack).forEach(a => { a.ack = true; a.text += " — cancelled by worker (false alarm)"; }); addAlert(m.dev,"fallok","ok","Worker says OK after fall (false alarm)",true); }
+    else if (m.ev === "help"){ x.fallUntil = now()+5*60*1000; addAlert(m.dev,"help","danger", m.detail === "button" ? "SOS: worker double-clicked the band button" : "HELP: no answer after fall (" + (m.detail||"") + ")"); }
+    else if (m.ev === "help_clear"){ x.fallUntil = 0; alerts.filter(a => a.dev===m.dev && (a.kind==="help"||a.kind==="fall") && !a.ack).forEach(a => { a.ack = true; a.text += " — cleared (" + (m.detail||"") + ")"; }); }
     else if (m.ev === "fall_confirm") addAlert(m.dev,"fall","danger","Fall CONFIRMED: " + (m.detail || "no answer"));
     else if (m.ev === "risk_change" && (m.risk === "danger" || m.risk === "warning"))
       addAlert(m.dev,"risk",m.risk,`Risk ${m.prev} → ${m.risk}` + (m.detail ? ` (${m.detail})` : ""));
@@ -297,7 +299,7 @@ function render(){
       ${a.ack ? "" : `<button data-ack="${a.id}">Ack</button>`}</div>`).join("") : `<div class="empty">No alerts</div>`;
   document.querySelectorAll("[data-ack]").forEach(b => b.onclick = () => {
     const a = alerts.find(a=>a.id==b.dataset.ack); a.ack = true;
-    if (a.kind==="fall") W[a.dev].fallUntil = 0;
+    if (a.kind==="fall" || a.kind==="help") W[a.dev].fallUntil = 0;
     render();
   });
   renderDetail();

@@ -13,6 +13,8 @@
 //   check     -> countdown  after 5 s (demo timers) / 15 s (field timers)
 //   countdown -> none       button press (short or long) -> cancelled "button"
 //   countdown -> help       after 10 s (demo) / 30 s (field): worker may be down
+//   none      -> help       double click (two short presses, releases <= 600 ms apart):
+//                           the wearer asks for help -> event "help" "button" (manual SOS)
 //   help      -> none       button held >= 3 s -> help cleared "button"
 //                           (a short press does nothing in help; a press already
 //                           down when help starts counts only after a release)
@@ -62,7 +64,8 @@
 //   takeCancelled(by)             edge -> event "fall_cancel", detail fallByName(by)
 //   takeHelp(src)                 edge -> event "help", detail fallSrcName(src)
 //   takeHelpCleared(by)           edge -> event "help_clear", detail fallByName(by)
-//   takeClick()                   edge: a short press in state none (no flow ran it).
+//   takeClick()                   edge: the first short press in state none (no flow ran it);
+//                                 the second press of a double click starts help instead.
 //                                 The app uses it as the alarm OK (alarm_ack.h). Never
 //                                 set by a press in check / countdown (= cancel), in
 //                                 help (short press does nothing there), by a long
@@ -96,6 +99,9 @@
 #ifndef FALL_FLOW_LONG_PRESS_MS
 #define FALL_FLOW_LONG_PRESS_MS 3000UL        // long press (clears help)
 #endif
+#ifndef FALL_FLOW_DOUBLE_CLICK_MS
+#define FALL_FLOW_DOUBLE_CLICK_MS 600UL      // second short press released within this of the first = help
+#endif
 #ifndef FALL_FLOW_DEBOUNCE_MS
 #define FALL_FLOW_DEBOUNCE_MS 30UL            // button level must be stable longer than this
 #endif
@@ -103,11 +109,11 @@
 namespace core {
 
 enum class FallState : uint8_t { None = 0, Check, Countdown, Help };
-enum class FallSrc : uint8_t { None = 0, Tree, Rule, TreeRule, Demo };
+enum class FallSrc : uint8_t { None = 0, Tree, Rule, TreeRule, Demo, Button };
 enum class FallBy : uint8_t { None = 0, Moved, Button, Hub };
 
 const char* fallStateName(FallState s);  // none | check | countdown | help
-const char* fallSrcName(FallSrc s);      // tree | rule | tree+rule | demo ("" for None)
+const char* fallSrcName(FallSrc s);      // tree | rule | tree+rule | demo | button ("" for None)
 const char* fallByName(FallBy b);        // moved | button | hub ("" for None)
 
 class FallFlow {
@@ -163,6 +169,8 @@ class FallFlow {
   // edges
   bool candEdge_, cancelEdge_, helpEdge_, clearEdge_, verdictEdge_;
   bool clickEdge_;  // short press in state none (takeClick)
+  bool clickArmed_;      // a first click in state none, waiting for a second
+  uint32_t lastClickAt_;  // release time of that first click
   FallSrc candSrc_, helpSrc_;
   FallBy cancelBy_, clearBy_;
   FallTreeResult verdict_;

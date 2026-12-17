@@ -132,7 +132,7 @@ kept them on longer, the same scenarios reach `danger` ([capture-sim-demo.jsonl]
 | `rest_start`, `rest_end` | rest started / ended | |
 | `fall` | fall candidate: the fall flow starts | source: `tree`, `rule`, `tree+rule` (IMU), `demo` (hub `fall` `test`) |
 | `fall_cancel` | fall candidate cancelled | `moved`, `button` (short press), `hub` |
-| `help` | countdown ran out: the worker needs help | the fall's source |
+| `help` | countdown ran out, or the wearer double-clicked the band button (SOS): the worker needs help | the fall's source, or `button` (double click, no fall) |
 | `help_clear` | help cleared | `button` (press of 3 s or more), `hub` |
 | `demo` | demo mode changed | `on <ttl> s` (also when renewed), `off hub`, `off timeout` |
 | `scn` | demo scenario added / all removed | `fever`, `dehydrated`, `heatstroke`, `clear` |
@@ -143,7 +143,10 @@ kept them on longer, the same scenarios reach `danger` ([capture-sim-demo.jsonl]
 
 **Fall flow.** A fall candidate starts `check` (moving cancels it: `fall_cancel` `moved`; so does a button press),
 then `countdown` (beeps and vibrates; a short press cancels), then `help` (help alert, repeating alarm) until a long
-press (3 s) or the hub clears it. Telemetry carries `fall_st` and `fall_left_s`. Timers: 15 s check + 30 s
+press (3 s) or the hub clears it. With no fall running, a double click (two short presses, releases within 600 ms)
+starts `help` at once with detail `button` (manual SOS); the first click is still an alarm OK.
+**Band button:** short press = cancel a fall / OK an alarm; double click = ask for help; hold 3 s = clear help.
+The OLED shows each action for 3 s (`ALARM OK`, `I'M OK`, `CLEARED`; `HELP!` + `SOS: 2 clicks`). Telemetry carries `fall_st` and `fall_left_s`. Timers: 15 s check + 30 s
 countdown; 5 s + 10 s while demo mode is on (seen in the simulator only). Real board, hub `fall` `test` with demo
 mode off, 2026-12-16
 ([capture-esp32s3-falltest.jsonl](examples/from-board/capture-esp32s3-falltest.jsonl)):

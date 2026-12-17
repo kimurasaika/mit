@@ -27,6 +27,7 @@ const char* fallSrcName(FallSrc s) {
     case FallSrc::Rule: return "rule";
     case FallSrc::TreeRule: return "tree+rule";
     case FallSrc::Demo: return "demo";
+    case FallSrc::Button: return "button";
     case FallSrc::None: break;
   }
   return "";
@@ -55,6 +56,8 @@ void FallFlow::reset() {
   btnChangedAt_ = btnPressedAt_ = 0;
   candEdge_ = cancelEdge_ = helpEdge_ = clearEdge_ = verdictEdge_ = false;
   clickEdge_ = false;
+  clickArmed_ = false;
+  lastClickAt_ = 0;
   candSrc_ = helpSrc_ = FallSrc::None;
   cancelBy_ = clearBy_ = FallBy::None;
   verdict_ = FallTreeResult();
@@ -68,6 +71,7 @@ void FallFlow::enter(FallState s, uint32_t now) {
 }
 
 void FallFlow::start(uint32_t now, FallSrc src) {
+  clickArmed_ = false;
   src_ = src;
   pendingRule_ = false;
   candEdge_ = true;
@@ -171,7 +175,19 @@ void FallFlow::onShortPress(uint32_t now) {
     cancelBy_ = FallBy::Button;
     endFlow(now);
   } else if (st_ == FallState::None) {
-    clickEdge_ = true;  // not ours: the app's alarm OK (takeClick)
+    if (clickArmed_ && now - lastClickAt_ <= FALL_FLOW_DOUBLE_CLICK_MS) {
+      // double click: manual help request (SOS). Same help state as a fall nobody
+      // cancelled: buzzer + event "help" "button"; only the >= 3 s hold or the hub clears it.
+      clickArmed_ = false;
+      src_ = FallSrc::Button;
+      helpEdge_ = true;
+      helpSrc_ = FallSrc::Button;
+      enter(FallState::Help, now);
+    } else {
+      clickArmed_ = true;
+      lastClickAt_ = now;
+      clickEdge_ = true;  // not ours: the app's alarm OK (takeClick)
+    }
   }
   // help: a short press does not clear an alert (only the >= 3 s hold) and is no click
 }
