@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SafeFlow site dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f4f5f7;--panel:#fff;--panel2:#f9fafb;--line:#e3e6ea;--text:#16191d;--muted:#66707c;
+  --ok:#1f9d55;--caution:#c99a06;--warning:#e06c00;--danger:#d62f2f;--off:#8a939e;--accent:#2563eb;
+  --ok-bg:#e8f6ee;--caution-bg:#fdf6dc;--warning-bg:#fdeedf;--danger-bg:#fde7e7;--off-bg:#eef0f2;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1216;--panel:#171b21;--panel2:#1d222a;--line:#2a313a;--text:#e8ebef;--muted:#8d97a3;
+  --ok:#3ccf7a;--caution:#f2c230;--warning:#ff8c2e;--danger:#ff5252;--off:#6b7480;--accent:#5b8cff;
+  --ok-bg:#16301f;--caution-bg:#33290b;--warning-bg:#382210;--danger-bg:#3d1616;--off-bg:#22272e;}}
+:root[data-theme="dark"]{
+  --bg:#0f1216;--panel:#171b21;--panel2:#1d222a;--line:#2a313a;--text:#e8ebef;--muted:#8d97a3;
+  --ok:#3ccf7a;--caution:#f2c230;--warning:#ff8c2e;--danger:#ff5252;--off:#6b7480;--accent:#5b8cff;
+  --ok-bg:#16301f;--caution-bg:#33290b;--warning-bg:#382210;--danger-bg:#3d1616;--off-bg:#22272e;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,system-ui,sans-serif}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;padding:14px 20px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.brand{font-weight:700;font-size:17px;display:flex;gap:8px;align-items:center}
+.brand i{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px var(--ok-bg)}
+.sub{color:var(--muted);font-size:12px}
+.kpis{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.kpi{padding:6px 12px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);min-width:84px}
+.kpi b{display:block;font-size:18px}.kpi span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.ctl{display:flex;gap:8px;align-items:center}
+button,select,input{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+button{cursor:pointer}button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.danger{color:var(--danger);border-color:var(--danger)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;padding:16px 20px;max-width:1500px;margin:0 auto}
+@media (max-width:980px){main{grid-template-columns:1fr;padding:12px 16px}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.ph{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--line);font-weight:600}
+.ph small{font-weight:400;color:var(--muted)}
+.env{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:1px;background:var(--line)}
+.env div{background:var(--panel);padding:10px 14px}.env span{font-size:11px;color:var(--muted)}.env b{display:block;font-size:20px}
+.bar{height:6px;border-radius:3px;background:var(--off-bg);margin-top:6px;overflow:hidden}.bar i{display:block;height:100%}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;padding:14px}
+.card{border:1px solid var(--line);border-left:5px solid var(--c);border-radius:10px;padding:10px 12px;background:var(--panel2);cursor:pointer;transition:transform .1s}
+.card:hover{transform:translateY(-1px)}.card.sel{outline:2px solid var(--accent)}
+.card.pulse{animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 6px var(--danger-bg)}}
+.ch{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.name{font-weight:600}.dev{font-size:11px;color:var(--muted)}
+.pill{font-size:11px;font-weight:700;text-transform:uppercase;padding:2px 8px;border-radius:99px;color:var(--c);background:var(--cb)}
+.vals{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:8px 0 6px}
+.vals div span{display:block;font-size:10px;color:var(--muted);text-transform:uppercase}.vals b{font-size:16px}
+.meta{display:flex;flex-wrap:wrap;gap:4px;font-size:11px;color:var(--muted)}
+.tag{padding:1px 6px;border-radius:4px;background:var(--off-bg)}.tag.why{background:var(--cb);color:var(--c);font-weight:600}
+.r-ok{--c:var(--ok);--cb:var(--ok-bg)}.r-caution{--c:var(--caution);--cb:var(--caution-bg)}
+.r-warning{--c:var(--warning);--cb:var(--warning-bg)}.r-danger{--c:var(--danger);--cb:var(--danger-bg)}.r-off{--c:var(--off);--cb:var(--off-bg)}
+aside{display:flex;flex-direction:column;gap:16px;min-width:0}
+.feed{max-height:340px;overflow:auto}
+.ev{display:grid;grid-template-columns:8px 1fr auto;gap:10px;padding:9px 14px;border-bottom:1px solid var(--line);align-items:start}
+.ev i{width:8px;height:8px;border-radius:50%;background:var(--c);margin-top:6px}.ev .t{font-size:11px;color:var(--muted)}
+.ev.unack{background:var(--cb)}.ev button{padding:2px 8px;font-size:12px}
+.empty{padding:16px;color:var(--muted);text-align:center}
+.detail{padding:14px}.detail h3{margin:0 0 2px;font-size:16px}
+.chart{margin:10px 0}.chart .lbl{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+svg{display:block;width:100%;height:70px}
+.cmds{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.log{margin-top:10px;font-size:11px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px;max-height:110px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+.src{display:flex;gap:6px;flex-wrap:wrap;padding:12px 14px;font-size:12px;align-items:center}
+.src input{flex:1;min-width:180px}
+.mock{font-size:10px;font-weight:700;letter-spacing:.05em;padding:2px 7px;border-radius:99px;background:var(--caution-bg);color:var(--caution);margin-left:6px}
+.floors{display:flex;gap:6px;padding:10px 14px 0;flex-wrap:wrap}
+.floors button{font-size:12px;padding:4px 10px}
+#modes button.on{background:var(--text);border-color:var(--text);color:var(--panel)}
+.legend{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin-top:8px}.legend i{flex:1;height:8px;border-radius:4px}
+.cstats .alist{display:block;font-size:12px;margin-top:6px;border:0}.cstats .alist div{display:block;border:0;padding:3px 0}.floors button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.crowd{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:12px;padding:12px 14px 14px}
+@media (max-width:700px){.crowd{grid-template-columns:1fr}}
+.plan{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
+.cstats div{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line);font-size:13px}
+.cstats b{font-size:15px}.cstats .hint{font-size:11px;color:var(--muted);border:0;display:block;padding-top:8px}
+.foot{color:var(--muted);font-size:11px;padding:0 20px 20px;max-width:1500px;margin:0 auto}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="brand"><i id="liveDot"></i>SafeFlow · Site supervisor</div>
+    <div class="sub">Construction site A · <span id="clock" class="mono"></span> · <span id="srcLbl">Simulated data</span></div>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div class="ctl">
+    <button id="themeBtn" title="Toggle theme">◐</button>
+  </div>
+</header>
+
+<main>
+  <section style="display:flex;flex-direction:column;gap:16px;min-width:0">
+    <div class="panel">
+      <div class="ph">Site heat <small id="envSrc">from band sensors (median)</small></div>
+      <div class="env" id="env"></div>
+    </div>
+    <div class="panel">
+      <div class="ph"><span>Crowding by floor<span class="mock">MOCK</span></span><small>simulated UWB ranging · not in API v1 · no hardware yet</small></div>
+      <div class="floors" id="floors"></div>
+      <div class="floors" id="modes"></div>
+      <div class="crowd">
+        <svg class="plan" id="plan" viewBox="0 0 400 200"></svg>
+        <div class="cstats" id="cstats"></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ph">Workers <small>tap a card for detail · sorted by risk</small></div>
+      <div class="grid" id="grid"></div>
+    </div>
+  </section>
+
+  <aside>
+    <div class="panel">
+      <div class="ph">Alerts <small id="unackCount"></small></div>
+      <div class="feed" id="feed"></div>
+    </div>
+    <div class="panel">
+      <div class="ph">Worker detail</div>
+      <div class="detail" id="detail"><div class="empty">Select a worker</div></div>
+    </div>
+    <div class="panel">
+      <div class="ph">Data source</div>
+      <div class="src">
+        <button id="simBtn" class="primary">Simulator on</button>
+        <button id="fallBtn">Simulate fall</button>
+        <button id="heatBtn">Heat spike</button>
+      </div>
+      <div class="src">
+        <input id="mqttUrl" placeholder="ws://hub-ip:9001 (MQTT over WebSocket)">
+        <button id="mqttBtn">Connect</button>
+      </div>
+    </div>
+  </aside>
+</main>
+<div class="foot">Reads SafeFlow armband API v1 (telemetry / event / status on <span class="mono">safedor/v1/&lt;dev&gt;/&lt;type&gt;</span>).
+Core temperature, PSI (Strain) and WBGT are estimates. Work hours are counted from the band's state (working) since its first message. SafeFlow is not a medical device. API v1 collects no location; the crowding panel is a MOCK of a possible UWB add-on (fields floor / nbr / pos).</div>
+
+<script>
+// ---------- state ----------
+const RISK = ["ok","caution","warning","danger"];
+const DEVS = ["arm-01","arm-02","arm-03","arm-04","arm-05","arm-06","arm-07","arm-08"];   // simulator bands; owner sees tag ids only (no names: data governance / worker privacy)
+const W = {};            // dev -> {t: last telemetry, hist: [{ts,hr,core,psi}], online, lastSeen, fallUntil}
+const alerts = [];       // {id, dev, kind, risk, text, ts, ack}
+let selected = null, aid = 0, siteEnv = null;
+const HIST_MS = 10*60*1000;
+const fmt = (v,d=1) => v==null ? "—" : Number(v).toFixed(d);
+const nm = dev => dev;
+const now = () => Date.now();
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+const hm = ms => { const m = Math.floor(ms/60000); return `${Math.floor(m/60)}:${String(m%60).padStart(2,"0")}`; };
+function w(dev){ return W[dev] ||= {t:null, hist:[], online:true, lastSeen:0, fallUntil:0}; }
+function effRisk(x){
+  if (!x.online) return "off";
+  if (x.fallUntil > now()) return "danger";
+  return x.t ? x.t.risk : "ok";
+}
+
+// ---------- ingest: the only entry point for API v1 messages ----------
+function ingest(m){
+  if (m?.v === 1 && m.type === "env"){ siteEnv = {...m, at:now()}; render(); return; }
+  if (!m || m.v !== 1 || !m.dev || m.dev === "site") return;
+  const x = w(m.dev); x.lastSeen = now();
+  if (m.type === "telemetry"){
+    const prev = x.t; x.t = m; x.online = true;
+    // work hours (DERIVED from telemetry state; not an API field): time spent in state "working" since the band's first message
+    const tnow = now(); x.shiftStart ??= tnow;
+    if (x.lastTs && prev?.state === "working") x.workMs = (x.workMs||0) + Math.min(tnow - x.lastTs, 60000);
+    x.lastTs = tnow;
+    x.hist.push({ts:now(), hr:m.hr_ok ? m.hr : null, core:m.core, psi:m.psi, act:m.act, state:m.state});
+    if (m.state === "working" && prev?.state !== "working") x.workSince = now();
+    if (m.state !== "working") x.workSince = null;
+    while (x.hist.length && x.hist[0].ts < now()-HIST_MS) x.hist.shift();
+    if (m.state === "removed" && prev && prev.state !== "removed") addAlert(m.dev,"removed","warning","Band taken off the arm");
+  } else if (m.type === "event"){
+    if (m.ev === "fall"){ x.fallUntil = now()+5*60*1000; addAlert(m.dev,"fall","danger","Fall detected"); }
+    else if (m.ev === "risk_change" && (m.risk === "danger" || m.risk === "warning"))
+      addAlert(m.dev,"risk",m.risk,`Risk ${m.prev} → ${m.risk}` + (m.detail ? ` (${m.detail})` : ""));
+    else if (m.ev === "rest_start") addAlert(m.dev,"rest","ok","Break started",true);
+    else if (m.ev === "rest_end") addAlert(m.dev,"rest","ok","Back to work",true);
+    else if (m.ev === "removed") { if (x.t?.state !== "removed") addAlert(m.dev,"removed","warning","Band taken off the arm"); }
+    else if (m.ev === "worn") addAlert(m.dev,"worn","ok","Band put on",true);
+    else if (m.ev === "boot") addAlert(m.dev,"boot","ok","Band started" + (m.detail ? ` (${m.detail})` : ""),true);
+    else if (m.ev === "help_request"){ x.fallUntil = now()+5*60*1000; addAlert(m.dev,"help","danger","Worker asked for HELP (phone)"); }
+    else if (m.ev === "rest_request") addAlert(m.dev,"restreq","caution","Worker asks for a break (phone)");
+    else if (m.ev === "vibrate") logCmd(`← ${m.dev} vibrated (${m.detail||""})`);
+  } else if (m.type === "status"){
+    if (m.online === false && x.online){ x.online = false; addAlert(m.dev,"offline","warning","Band went offline"); }
+    else if (m.online) x.online = true;
+    if (m.fw) x.fw = m.fw;
+    if (m.sensors) x.sensors = m.sensors;
+  }
+  render();
+}
+
+function addAlert(dev, kind, risk, text, ack=false){
+  alerts.unshift({id:++aid, dev, kind, risk, text, ts:now(), ack});
+  if (alerts.length > 60){ const i = alerts.findLastIndex(a => a.ack); alerts.splice(i < 0 ? alerts.length-1 : i, 1); }
+}
+
+// ---------- commands (hub -> armband) ----------
+let sendCmd = (dev, cmd) => sim.cmd(dev, cmd);
+const cmdLog = [];
+function logCmd(s){ cmdLog.unshift(new Date().toLocaleTimeString()+"  "+s); cmdLog.length = Math.min(cmdLog.length, 30); }
+function command(dev, obj){
+  const cmd = {v:1, type:"cmd", ...obj};
+  logCmd(`→ ${dev} ${JSON.stringify(cmd)}`);
+  sendCmd(dev, cmd); render();
+}
+
+// ---------- rendering ----------
+function render(){
+  const devs = Object.keys(W);
+  const rank = d => { const r = effRisk(W[d]); return r==="off" ? 1.5 : RISK.indexOf(r); };
+  devs.sort((a,b) => rank(b)-rank(a) || a.localeCompare(b));
+  const count = r => devs.filter(d => effRisk(W[d])===r).length;
+
+  document.getElementById("clock").textContent = new Date().toLocaleTimeString();
+  const k = [["Workers",devs.length,""],["Danger",count("danger"),"r-danger"],["Warning",count("warning"),"r-warning"],["Caution",count("caution"),"r-caution"],["Offline",count("off"),"r-off"]];
+  document.getElementById("kpis").innerHTML = k.map(([l,v,c]) => `<div class="kpi ${c}"><b style="${c&&v?'color:var(--c)':''}">${v}</b><span>${l}</span></div>`).join("");
+  document.getElementById("liveDot").style.background = count("danger") ? "var(--danger)" : "var(--ok)";
+
+  // site environment: median of live band readings
+  const ts = devs.map(d=>W[d].t).filter(t=>t && W[t.dev].online);
+  let med; const med0 = key => { const a = ts.map(t=>t[key]).filter(v=>v!=null).sort((p,q)=>p-q); return a.length ? a[a.length>>1] : null; };
+  const se = siteEnv && now()-siteEnv.at < 120000 ? siteEnv : null;
+  med = se ? k => k==="wbgt_lim" ? med0(k) : se[k] ?? med0(k) : med0;
+  document.getElementById("envSrc").textContent = se ? `from ${se.src||"site"} (env)` : "from band sensors (median)";
+  const wbgt = med("wbgt"), lim = med("wbgt_lim");
+  const pct = wbgt==null||!lim ? 0 : Math.min(100, wbgt/ (lim+4) * 100);
+  const wc = wbgt==null || lim==null ? "var(--off)" : wbgt>=lim ? "var(--danger)" : wbgt>=lim-2 ? "var(--warning)" : "var(--ok)";
+  document.getElementById("env").innerHTML = `
+    <div><span>WBGT (limit ${fmt(lim,0)} °C)</span><b style="color:${wc}">${fmt(wbgt)} °C</b><div class="bar"><i style="width:${pct}%;background:${wc}"></i></div></div>
+    <div><span>Air temp</span><b>${fmt(med("amb"))} °C</b></div>
+    <div><span>Humidity</span><b>${fmt(med("rh"),0)} %</b></div>
+    <div><span>Heat index</span><b>${fmt(med("hi"))} °C</b></div>
+    <div><span>Sun (globe)</span><b>${fmt(med("globe"))} °C</b></div>`;
+
+  document.getElementById("grid").innerHTML = devs.map(d => card(d)).join("");
+  document.querySelectorAll(".card").forEach(el => el.onclick = () => { selected = el.dataset.dev; render(); });
+
+  const un = alerts.filter(a=>!a.ack).length;
+  document.getElementById("unackCount").textContent = un ? `${un} need action` : "all handled";
+  document.getElementById("feed").innerHTML = alerts.length ? alerts.map(a => `
+    <div class="ev r-${a.risk} ${a.ack?"":"unack"}"><i></i>
+      <div><b>${esc(nm(a.dev))}</b> · ${esc(a.text)}<div class="t">${new Date(a.ts).toLocaleTimeString()}</div></div>
+      ${a.ack ? "" : `<button data-ack="${a.id}">Ack</button>`}</div>`).join("") : `<div class="empty">No alerts</div>`;
+  document.querySelectorAll("[data-ack]").forEach(b => b.onclick = () => {
+    const a = alerts.find(a=>a.id==b.dataset.ack); a.ack = true;
+    if (a.kind==="fall") W[a.dev].fallUntil = 0;
+    render();
+  });
+  renderDetail();
+  renderCrowd();
+}
+
+function card(d){
+  const x = W[d], t = x.t || {}, r = effRisk(x);
+  const why = x.fallUntil>now() ? ["fall"] : (t.why||[]);
+  const label = r==="off" ? "offline" : r;
+  const pulse = r==="danger" && alerts.some(a=>a.dev===d && !a.ack) ? "pulse" : "";
+  return `<div class="card r-${r} ${pulse} ${selected===d?"sel":""}" data-dev="${d}">
+    <div class="ch"><div><div class="name mono">${esc(d)}</div></div><span class="pill">${label}</span></div>
+    <div class="vals">
+      <div><span>Core °C</span><b>${fmt(t.core,2)}</b></div>
+      <div><span>HR bpm</span><b>${t.hr_ok ? fmt(t.hr,0) : "—"}</b></div>
+      <div><span>Strain</span><b>${fmt(t.psi)}</b></div>
+      <div><span>Work h</span><b>${hm(x.workMs||0)}</b></div>
+    </div>
+    <div class="meta">
+      ${why.map(y=>`<span class="tag why">${y}</span>`).join("")}
+      <span class="tag">${t.state||"—"}</span>${t.act_lvl?`<span class="tag">${t.act_lvl}</span>`:""}
+      ${t.cooling?`<span class="tag">❄ cooling</span>`:""}
+    </div></div>`;
+}
+
+function spark(h, key, lo, hi, color, line){
+  const pts = h.filter(p=>p[key]!=null);
+  if (pts.length < 2) return `<div class="empty" style="padding:20px">No trusted data yet</div>`;
+  const t0 = now()-HIST_MS, X = ts => (ts-t0)/HIST_MS*300, Y = v => 66-(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo)*62;
+  const d = pts.map((p,i)=>`${i?"L":"M"}${X(p.ts).toFixed(1)},${Y(p[key]).toFixed(1)}`).join("");
+  const ref = line!=null ? `<line x1="0" x2="300" y1="${Y(line)}" y2="${Y(line)}" stroke="var(--danger)" stroke-dasharray="4 4" stroke-width="1"/>` : "";
+  return `<svg viewBox="0 0 300 70" preserveAspectRatio="none">${ref}<path d="${d}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+function renderDetail(){
+  const el = document.getElementById("detail");
+  if (!selected || !W[selected]){ el.innerHTML = `<div class="empty">Select a worker</div>`; return; }
+  const x = W[selected], t = x.t || {}, r = effRisk(x);
+  el.innerHTML = `<div class="r-${r}" style="display:flex;justify-content:space-between;align-items:start">
+      <div><h3 class="mono">${esc(selected)}</h3><div class="dev mono">fw ${esc(x.fw||"—")} · seq ${t.seq??"—"}</div></div>
+      <span class="pill">${r==="off"?"offline":r}</span></div>
+    <div class="chart"><div class="lbl"><span>Core temp, last 10 min</span><span>${fmt(t.core,2)} °C · limit 38.0</span></div>${spark(x.hist,"core",36.5,39,"var(--warning)",38)}</div>
+    <div class="chart"><div class="lbl"><span>Heart rate</span><span>${t.hr_ok?fmt(t.hr,0):"—"} bpm</span></div>${spark(x.hist,"hr",60,180,"var(--accent)")}</div>
+    <div class="chart"><div class="lbl"><span>Heat strain (PSI 0–10)</span><span>${fmt(t.psi)}</span></div>${spark(x.hist,"psi",0,10,"var(--danger)",7)}</div>
+    <div class="meta"><span class="tag">work ${hm(x.workMs||0)} h</span><span class="tag">shift from ${x.shiftStart?new Date(x.shiftStart).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):"—"}</span><span class="tag">since break ${x.workSince?hm(now()-x.workSince):"—"}</span><span class="tag">skin ${fmt(t.skin)} °C</span><span class="tag">WBGT ${fmt(t.wbgt)} / ${t.wbgt_lim??"—"}</span><span class="tag">act ${t.act_lvl||"—"}</span></div>
+    <div class="cmds">
+      <button class="danger" data-c='{"cmd":"vibrate","pattern":"danger"}'>Vibrate: stop work</button>
+      <button data-c='{"cmd":"cooling","on":${!t.cooling}}'>${t.cooling?"Cooling off":"Send cooling"}</button>
+      <button data-c='{"cmd":"ping"}'>Ping</button>
+      <button onclick="window.open('worker.html?dev='+encodeURIComponent(selected),'_blank','noopener')">📱 Worker view</button>
+    </div>
+    <div class="log mono">${cmdLog.length ? cmdLog.map(esc).join("\n") : "Commands sent to the band appear here"}</div>`;
+  el.querySelectorAll("[data-c]").forEach(b => b.onclick = () => command(selected, JSON.parse(b.dataset.c)));
+}
+
+// ---------- MOCK crowding (proposed fields floor / nbr / pos; not in API v1) ----------
+// nbr = band-to-band distances (e.g. UWB two-way ranging) -> crowding without any map.
+// pos = position from fixed floor anchors -> only needed for the floor heatmap.
+const FLOOR_W = 40, FLOOR_H = 20, CLOSE_M = 2;   // floor size in m, "close contact" distance
+let crowdFloor = null;
+function renderCrowd(){
+  const live = Object.keys(W).filter(d => W[d].t && W[d].t.floor != null);
+  const floors = [...new Set(live.map(d => W[d].t.floor))].sort((a,b)=>a-b);
+  if (crowdFloor == null || !floors.includes(crowdFloor)) crowdFloor = floors[0] ?? null;
+  const onF = fl => live.filter(d => W[d].t.floor === fl);
+  const present = d => W[d].online && W[d].t.state !== "removed";
+  // crowding: clusters from nbr distances (union-find, links under CLOSE_M)
+  const stat = fl => {
+    const ds = onF(fl).filter(present), p = Object.fromEntries(ds.map(d => [d,d]));
+    const root = d => p[d]===d ? d : (p[d] = root(p[d]));
+    const close = new Set();
+    for (const d of ds) for (const n of W[d].t.nbr || []) if (n.d < CLOSE_M && p[n.dev]){ p[root(d)] = root(n.dev); close.add([d,n.dev].sort().join()); }
+    const size = {}; ds.forEach(d => size[root(d)] = (size[root(d)]||0)+1);
+    return {n:ds.length, pairs:close.size, big:Math.max(0, ...Object.values(size)), groups:Object.values(size).filter(v=>v>=3).length};
+  };
+  const lvl = s => s.big >= 5 ? ["danger","Crowded"] : s.big >= 3 ? ["warning","Busy"] : ["ok","Spread out"];
+  document.getElementById("floors").innerHTML = floors.map(fl => { const [c] = lvl(stat(fl)), an = onF(fl).filter(d => anomaly(d).score).length;
+    return `<button class="r-${c} ${fl===crowdFloor?"on":""}" data-fl="${fl}">Floor ${fl} · ${onF(fl).filter(present).length} <span style="color:var(--c)">●</span>${an?` <span style="color:var(--danger)">⚠${an}</span>`:""}</button>`; }).join("") || `<span class="sub">No floor data</span>`;
+  document.getElementById("modes").innerHTML = Object.entries(MODES).map(([k,m]) => `<button class="${k===heatMode?"on":""}" data-mode="${k}">${m.label}</button>`).join("");
+  document.querySelectorAll("[data-fl]").forEach(b => b.onclick = () => { crowdFloor = +b.dataset.fl; render(); });
+  document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { heatMode = b.dataset.mode; render(); });
+  if (crowdFloor == null){ document.getElementById("plan").innerHTML = ""; document.getElementById("cstats").innerHTML = ""; return; }
+
+  const M = MODES[heatMode], K = 10;
+  const pts = onF(crowdFloor).filter(d => W[d].t.pos).map(d => ({d, x:W[d].t.pos.x, y:W[d].t.pos.y, r:effRisk(W[d]), v:M.value(d)}));
+  // density modes sum the kernel; value modes show a kernel-weighted average where people are
+  // smooth heatmap: per-pixel kernel field on a 0.25 m canvas, colours interpolated, alpha fades out softly
+  const R = 4, cw = FLOOR_W*R, ch = FLOOR_H*R, cv = heatCanvas || (heatCanvas = Object.assign(document.createElement("canvas"), {width:cw, height:ch}));
+  const ctx = cv.getContext("2d"), img = ctx.createImageData(cw, ch), use = pts.filter(q => q.v != null), S2 = 2*2.4*2.4;
+  for (let py = 0; py < ch; py++) for (let px = 0; px < cw; px++){
+    const x = (px+.5)/R, y = (py+.5)/R; let w = 0, wv = 0;
+    for (const q of use){ const dx = q.x-x, dy = q.y-y, k = Math.exp(-(dx*dx+dy*dy)/S2); w += k; wv += k*q.v; }
+    const v = M.sum ? wv : w > .01 ? wv/w : null;
+    let a = M.sum ? Math.min(.85, v*.35) : Math.min(.8, w*.7);
+    if (v == null || a < .01 || (M.sum && v < .02)) continue;
+    a = a*a*(3-2*a);                                   // smoothstep: soft edge instead of a hard cut-off
+    const [r,g,b] = M.rgb(v), i = (py*cw+px)*4;
+    img.data[i] = r; img.data[i+1] = g; img.data[i+2] = b; img.data[i+3] = a*255;
+  }
+  ctx.putImageData(img, 0, 0);
+  const cells = `<image href="${cv.toDataURL()}" x="0" y="0" width="400" height="200" preserveAspectRatio="none" style="image-rendering:auto"/>`;
+  const grid = Array.from({length:FLOOR_W/5-1},(_,i)=>`<line x1="${(i+1)*50}" x2="${(i+1)*50}" y1="0" y2="200" stroke="var(--line)"/>`).join("")
+             + Array.from({length:FLOOR_H/5-1},(_,i)=>`<line y1="${(i+1)*50}" y2="${(i+1)*50}" x1="0" x2="400" stroke="var(--line)"/>`).join("");
+  const anchors = [[1,1],[39,1],[1,19],[39,19]].map(([x,y]) => `<rect x="${x*K-4}" y="${y*K-4}" width="8" height="8" fill="var(--muted)" transform="rotate(45 ${x*K} ${y*K})"/>`).join("");
+  const dots = pts.map(q => { const an = heatMode==="anomaly" && q.v;
+    return `<g class="r-${q.r}" style="cursor:pointer" data-pick="${esc(q.d)}"><circle cx="${q.x*K}" cy="${q.y*K}" r="${an?7:5}" fill="${present(q.d)?"var(--c)":"var(--off)"}" stroke="${selected===q.d?"var(--accent)":"var(--panel)"}" stroke-width="${selected===q.d?3:1.5}"/>
+      ${an?`<text x="${q.x*K}" y="${q.y*K+3.5}" font-size="9" font-weight="700" text-anchor="middle" fill="#fff">!</text>`:""}
+      <text x="${q.x*K+9}" y="${q.y*K+4}" font-size="9" fill="var(--text)">${esc(nm(q.d).split(" ")[0])}${M.tag && M.tag(q) !== "" ? " · " + M.tag(q) : ""}</text></g>`; }).join("");
+  const plan = document.getElementById("plan");
+  plan.innerHTML = grid + cells + anchors + dots;
+  plan.querySelectorAll("[data-pick]").forEach(g => g.onclick = () => { selected = g.dataset.pick; render(); });
+
+  const s = stat(crowdFloor), [c, label] = lvl(s);
+  document.getElementById("cstats").innerHTML = `<div class="r-${c}"><span>Floor ${crowdFloor}</span><b style="color:var(--c)">${label}</b></div>`
+    + M.stats(pts, s)
+    + `<div class="legend"><span>${M.lo}</span><i style="background:linear-gradient(90deg,${M.stops})"></i><span>${M.hi}</span></div>`
+    + `<span class="hint">${M.hint} Positions need fixed anchors (◆). All values are simulated.</span>`;
+}
+
+// ---------- per-worker scores for the heatmap modes ----------
+const recent = (x, ms) => x.hist.filter(p => p.ts > now()-ms);
+const mean = a => a.length ? a.reduce((p,q)=>p+q,0)/a.length : null;
+// fatigue 0-100 (DERIVED from API fields, formula to be validated): average heat strain (psi) over 10 min + hours since the last break
+function fatigue(d){
+  const x = W[d], psi = mean(recent(x, 600000).map(p=>p.psi).filter(v=>v!=null));
+  if (psi == null) return null;
+  const hrs = x.workSince ? (now()-x.workSince)/3600000 : 0;
+  return Math.max(0, Math.min(100, Math.round(psi*8 + hrs*25)));
+}
+// anomaly: rule checks on the live stream; score = sum of weights
+function anomaly(d){
+  const x = W[d], t = x.t || {}, why = [];
+  if (x.fallUntil > now()) why.push(["fall",3]);
+  if (!x.online) why.push(["band offline",2]);
+  if (t.state === "removed") why.push(["band removed",2]);
+  const last = recent(x, 60000);
+  if (x.online && t.state === "working" && last.length >= 10 && last.every(p => p.act != null && p.act < .01)) why.push(["not moving 1 min while working",3]);
+  const hrs = recent(x, 600000).map(p=>p.hr).filter(v=>v!=null);
+  if (hrs.length >= 30 && t.hr_ok){ const m = mean(hrs), sd = Math.sqrt(mean(hrs.map(v=>(v-m)**2))); if (sd > 0 && t.hr > m+3*sd && t.hr - m > 15) why.push(["heart-rate spike",1]); }
+  const cs = recent(x, 300000).map(p=>p.core).filter(v=>v!=null);
+  if (cs.length >= 20 && cs[cs.length-1] - cs[0] >= .5) why.push(["core rising fast",1]);
+  if (x.online && t.state === "working" && t.hr_ok === false) why.push(["heart-rate signal lost",1]);
+  return {score: why.reduce((p,q)=>p+q[1],0), why};
+}
+let heatCanvas = null;
+const hex = h => [1,3,5].map(i => parseInt(h.slice(i,i+2),16));
+const lerp = stops => v => { v = Math.max(0, Math.min(1, v)) * (stops.length-1); const i = Math.min(stops.length-2, Math.floor(v)), t = v-i, a = hex(stops[i]), b = hex(stops[i+1]);
+  return a.map((c,k) => Math.round(c + (b[k]-c)*t)); };
+const WARM = ["#facc15","#f97316","#dc2626"];
+const ramp = (stops) => v => { v = Math.max(0, Math.min(1, v)); const i = Math.min(stops.length-2, Math.floor(v*(stops.length-1))); return stops[v >= 1 ? stops.length-1 : i + (v*(stops.length-1)-i > .5 ? 1 : 0)]; };
+const HEAT = ["#3b82f6","#22c55e","#eab308","#f97316","#ef4444"];
+let heatMode = "crowding";
+const MODES = {
+  crowding: { label:"Crowding", sum:true, value:() => 1, rgb:v => lerp(WARM)((v-.3)/2.7),
+    lo:"few", hi:"many", stops:WARM.join(","),
+    hint:"Groups and pairs come from band-to-band distance (nbr) only.",
+    stats:(pts,s) => `<div><span>Workers on floor</span><b>${s.n}</b></div><div><span>Largest group (&lt; ${CLOSE_M} m)</span><b>${s.big}</b></div><div><span>Groups of 3+</span><b>${s.groups}</b></div><div><span>Close pairs</span><b>${s.pairs}</b></div>` },
+  anomaly: { label:"Anomaly", sum:true, value:d => anomaly(d).score, rgb:v => lerp(WARM)((v-.5)/2.5),
+    lo:"minor", hi:"critical", stops:WARM.join(","), tag:q => q.v ? "⚠" : "",
+    hint:"Rule checks on the live stream: fall, band off/offline, not moving while working, heart-rate spike vs own baseline, core rising ≥0.5 °C in 5 min, HR signal lost.",
+    stats:pts => { const a = pts.map(q => ({q, r:anomaly(q.d)})).filter(z => z.r.score).sort((p,q)=>q.r.score-p.r.score);
+      return `<div><span>Workers with anomaly</span><b style="color:${a.length?"var(--danger)":"var(--ok)"}">${a.length}</b></div>` +
+        `<div class="alist">${a.length ? a.map(z => `<div><b>${esc(nm(z.q.d))}</b> · ${z.r.why.map(w=>w[0]).join(", ")}</div>`).join("") : `<div>Nothing unusual</div>`}</div>`; } },
+  core: { label:"Body temp", value:d => W[d].t.core, rgb:v => lerp(HEAT)((v-37)/(38.6-37)),
+    lo:"37.0 °C", hi:"38.6 °C", stops:HEAT.join(","), tag:q => q.v==null ? "—" : q.v.toFixed(1)+"°",
+    hint:"Colour = body temp (core, estimated) averaged over nearby workers, so hot work zones stand out.",
+    stats:pts => { const v = pts.filter(q=>q.v!=null), top = v.sort((p,q)=>q.v-p.v)[0];
+      return `<div><span>Floor average</span><b>${fmt(mean(v.map(q=>q.v)),2)} °C</b></div><div><span>Hottest</span><b>${top?esc(nm(top.d).split(" ")[0])+" "+fmt(top.v,2):"—"}</b></div><div><span>At or above 38.0 °C</span><b>${v.filter(q=>q.v>=38).length}</b></div>`; } },
+  fatigue: { label:"Fatigue", value:fatigue, rgb:v => lerp(HEAT)(v/100),
+    lo:"0 fresh", hi:"100 exhausted", stops:HEAT.join(","), tag:q => q.v==null ? "—" : q.v,
+    hint:"Fatigue (0–100) is DERIVED, not an API field: 8 × average heat strain (psi) over 10 min + 25 per hour since the last break. Formula needs validation.",
+    stats:pts => { const v = pts.filter(q=>q.v!=null).sort((p,q)=>q.v-p.v);
+      return `<div><span>Floor average</span><b>${v.length?Math.round(mean(v.map(q=>q.v))):"—"}</b></div><div><span>Most tired</span><b>${v[0]?esc(nm(v[0].d).split(" ")[0])+" "+v[0].v:"—"}</b></div><div><span>Score 60+ (needs break)</span><b>${v.filter(q=>q.v>=60).length}</b></div>`; } },
+};
+
+// ---------- simulator: emits real API v1 messages ----------
+const sim = (() => {
+  const devs = DEVS, S = {};
+  let seq = 0, timer = null, heat = 0;
+  const env = () => ({amb:29+heat*3+Math.random()*.6, rh:62+Math.random()*3, globe:35+heat*8+Math.random()});
+  devs.forEach((d,i) => S[d] = {core:37.0+i*0.12, work:["moderate","heavy","light"][i%3], state:"working", cooling:false, risk:"ok", bat:4.15-i*0.04, off:false});
+  S["arm-07"].state = "resting";
+  // MOCK positions: floor + task zone per worker (floor 2 has a busy zone)
+  const ZONES = {1:[[8,6],[30,14]], 2:[[12,8],[28,12]], 3:[[20,10]]};
+  const HOME = {"arm-01":[2,0],"arm-02":[2,0],"arm-03":[2,0],"arm-04":[2,0],"arm-05":[2,1],"arm-06":[1,0],"arm-07":[1,1],"arm-08":[3,0]};
+  devs.forEach(d => { const [fl,z] = HOME[d], [zx,zy] = ZONES[fl][z]; Object.assign(S[d], {floor:fl, zone:z, x:zx+Math.random()*4-2, y:zy+Math.random()*4-2}); });
+  function move(){
+    for (const d of devs){ const s = S[d]; if (s.down > now()) continue;
+      if (Math.random() < .01) s.zone = Math.floor(Math.random()*ZONES[s.floor].length);
+      const [zx,zy] = ZONES[s.floor][s.zone];
+      s.x = Math.max(.5, Math.min(39.5, s.x + (zx-s.x)*.08 + (Math.random()-.5)*(s.state==="working"?1.2:.2)));
+      s.y = Math.max(.5, Math.min(19.5, s.y + (zy-s.y)*.08 + (Math.random()-.5)*(s.state==="working"?1.2:.2)));
+    }
+  }
+  const nbrOf = d => devs.filter(o => o!==d && !S[o].off && S[o].floor===S[d].floor)
+    .map(o => ({dev:o, d:+Math.max(.1, Math.hypot(S[o].x-S[d].x, S[o].y-S[d].y) + (Math.random()-.5)*.3).toFixed(2), q:.9}))
+    .filter(n => n.d < 10);
+  function emit(m){ ingest({v:1, dev:m.dev, seq:++seq, ts:now(), tsync:true, ...m}); }
+  function riskOf(core, psi, hr, wbgt, lim){
+    const why = [];
+    let r = 0;
+    const up = (lvl, y) => { if (lvl>r) r=lvl; if (!why.includes(y)) why.push(y); };
+    if (core>=38.5) up(3,"core"); else if (core>=38) up(2,"core"); else if (core>=37.6) up(1,"core");
+    if (psi>=7) up(3,"psi"); else if (psi>=5) up(2,"psi");
+    if (hr>165) up(2,"hr");
+    if (wbgt>=lim) up(2,"wbgt"); else if (wbgt>=lim-1.5) up(1,"wbgt");
+    return {risk:RISK[r], why};
+  }
+  function tick(){
+    const e = env(); move();
+    for (const d of devs){
+      const s = S[d];
+      if (s.off) continue;
+      const lim = {light:34, moderate:32, heavy:30}[s.work];
+      const working = s.state==="working";
+      const load = working ? {light:.004, moderate:.009, heavy:.015}[s.work] : -.02;
+      s.core += load + heat*.006 - (s.cooling?.03:0) - (s.core-37)*.004 + (Math.random()-.5)*.01;
+      s.core = Math.max(36.6, Math.min(39.4, s.core));
+      if (s.core>38.3 && Math.random()<.04){ s.state="resting"; emit({dev:d, type:"event", ev:"rest_start"}); }
+      else if (s.state==="resting" && s.core<37.3 && Math.random()<.1) s.state="working";
+      const hr = working ? 95+(s.core-37)*40+({light:0,moderate:10,heavy:22}[s.work])+Math.random()*6 : 78+Math.random()*5;
+      const psi = Math.max(0, Math.min(10, 5*(s.core-37)/2.5 + 5*(hr-70)/110));
+      const skin = 34.5+(s.core-37)*.8+Math.random()*.2;
+      const globe = e.globe, wbgt = .7*(e.amb-4+e.rh*.05)+.2*globe+.1*e.amb;
+      const hi = e.amb+ (e.rh-40)*.12;
+      const {risk, why} = riskOf(s.core, psi, hr, wbgt, lim);
+      if (risk !== s.risk){ emit({dev:d, type:"event", ev:"risk_change", risk, prev:s.risk, detail:`psi ${psi.toFixed(1)} core ${s.core.toFixed(2)} why ${why.join(" ")}`}); s.risk = risk; }
+      s.bat -= .0004;
+      const down = s.down > now();
+      const act = down ? .001 : working ? ({light:.03,moderate:.08,heavy:.16}[s.work]+Math.random()*.03) : .004;
+      emit({dev:d, type:"telemetry", role:"armband", hr:+hr.toFixed(1), hr_q:.93, hr_ok:true, skin:+skin.toFixed(2),
+        core:+s.core.toFixed(2), core_var:.058, psi:+psi.toFixed(1), act:+act.toFixed(3),
+        act_lvl: working ? (act>.12?"heavy":act>.06?"moderate":"light") : "rest",
+        amb:+e.amb.toFixed(2), rh:+e.rh.toFixed(1), hi:+hi.toFixed(1), globe:+globe.toFixed(2), wbgt:+wbgt.toFixed(1),
+        wbgt_src:"local", wbgt_lim:lim, risk, why: risk==="ok"?[]:why, state:s.state, cooling:s.cooling,
+        bat_v:+s.bat.toFixed(2), rssi:-60, sensors:{ppg:true,skin:true,imu:true,amb:true,globe:true},
+        floor:s.floor, pos:{x:+s.x.toFixed(1), y:+s.y.toFixed(1)}, nbr:nbrOf(d)});   // MOCK fields
+    }
+    heat = Math.max(0, heat-.01);
+  }
+  // scripted demo: one band removed at 40 s
+  setTimeout(() => { if (!timer) return; const d="arm-05"; S[d].state="removed"; ingest({v:1,type:"telemetry",dev:d,seq:++seq,ts:now(),tsync:true,hr:null,hr_q:0,hr_ok:false,skin:null,core:null,core_var:null,psi:null,act:null,act_lvl:null,amb:33,rh:62,hi:39,globe:44,wbgt:30.5,wbgt_src:"local",wbgt_lim:32,risk:"ok",why:[],state:"removed",cooling:false,bat_v:3.98,rssi:-61,sensors:{}}); S[d].off=true;
+    setTimeout(()=>{ S[d].off=false; S[d].state="working"; }, 30000); }, 40000);
+  return {
+    start(){ if (!timer){ tick(); timer = setInterval(tick, 2000); } },
+    stop(){ clearInterval(timer); timer = null; },
+    get on(){ return !!timer; },
+    fall(){ const d = devs.filter(d=>!S[d].off)[Math.floor(Math.random()*6)]; S[d].down = now()+90000; emit({dev:d, type:"event", ev:"fall"}); },
+    spike(){ heat = 1.5; },
+    cmd(dev, c){
+      const s = S[dev]; if (!s) return;
+      if (c.cmd==="cooling") s.cooling = c.on;
+      if (c.cmd==="vibrate") setTimeout(()=>emit({dev, type:"event", ev:"vibrate", detail:c.pattern}), 300);
+      if (c.cmd==="ping") setTimeout(()=>emit({dev, type:"status", role:"armband", fw:"0.1.0", online:true, uptime_s:1890, sim:true}), 300);
+    }
+  };
+})();
+
+// pre-fill history quickly so charts have data on first view
+(function warm(){
+  const realNow = Date.now; let fake = realNow() - 300000;
+  Date.now = () => fake;
+  for (let i=0;i<150;i++){ sim.start(); sim.stop(); fake += 2000; }
+  Date.now = realNow; alerts.length = 0; aid = 0;
+  Object.values(W).forEach((x,i) => { const h = (90 + i*13) * 60000; x.shiftStart = now() - h; x.workMs = h * .85; x.workSince = x.t?.state === "working" ? now() - (20 + i*7) * 60000 : null; });   // DEMO ONLY
+  sim.start();
+})();
+
+// ---------- real data: MQTT over WebSocket ----------
+let client = null;
+document.getElementById("mqttBtn").onclick = async () => {
+  const url = document.getElementById("mqttUrl").value.trim();
+  if (client){ client.end(); client = null; sendCmd = (dev, cmd) => sim.cmd(dev, cmd); document.getElementById("mqttBtn").textContent = "Connect"; document.getElementById("srcLbl").textContent = "Simulated data"; return; }
+  if (!url) return;
+  if (!window.mqtt) try { await new Promise((ok,err) => { const s = document.createElement("script"); s.src = "https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"; s.onload = ok; s.onerror = err; document.head.appendChild(s); }); } catch { document.getElementById("srcLbl").textContent = "Could not load MQTT library (needs internet)"; return; }
+  sim.stop(); document.getElementById("simBtn").textContent = "Simulator off"; document.getElementById("simBtn").classList.remove("primary");
+  client = mqtt.connect(url);
+  client.on("error", e => { document.getElementById("srcLbl").textContent = "MQTT error: " + e.message; });
+  client.on("connect", () => { client.subscribe("safedor/v1/#"); document.getElementById("srcLbl").textContent = "Live · " + url; });
+  client.on("message", (topic, buf) => { try { ingest(JSON.parse(buf.toString())); } catch(e){} });
+  sendCmd = (dev, cmd) => client.publish(`safedor/v1/${dev}/cmd`, JSON.stringify(cmd));
+  document.getElementById("mqttBtn").textContent = "Disconnect";
+};
+
+// ---------- controls ----------
+document.getElementById("simBtn").onclick = e => {
+  sim.on ? sim.stop() : sim.start();
+  e.target.textContent = sim.on ? "Simulator on" : "Simulator off";
+  e.target.classList.toggle("primary", sim.on);
+};
+document.getElementById("fallBtn").onclick = () => sim.fall();
+document.getElementById("heatBtn").onclick = () => sim.spike();
+document.getElementById("themeBtn").onclick = () => {
+  const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme==="dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  r.dataset.theme = dark ? "light" : "dark";
+};
+// mark bands offline when no message for 15 s (real mode); refresh clock
+setInterval(() => {
+  if (client || sim.on) for (const [d,x] of Object.entries(W)) if (x.online && x.lastSeen && now()-x.lastSeen > 15000){ x.online = false; addAlert(d,"offline","warning","No data for 15 s"); }
+  render();
+}, 1000);
+</script>
+</body>
+</html>

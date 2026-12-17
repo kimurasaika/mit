@@ -1,0 +1,948 @@
+=== page 1 ===
+Scientific Reports |        (2026) 16:40108 1
+www.nature.com/scientificreports
+| https://doi.org/10.1038/s41598-026-69420-7
+OPEN
+Department of Advanced Robotics, Istituto Italiano di Tecnologia, 16163 Genoa, Italy. email:  
+christian.dinatali@iit.it
+Hybrid multimodal method 
+for workers’ activity fatigue 
+detection featuring human activity 
+recognition
+Jamil Ahmad, Sergio Leggieri, Darwin Caldwell & Christian Di Natali
+Work-related musculoskeletal disorders (WMSDs) are among the most common occupational diseases, 
+resulting from prolonged engagement in physically demanding tasks such as manual material handling 
+(MMH). Physical fatigue is a primary risk factor contributing to the onset of WMSDs. Hence, monitoring 
+and estimating fatigue during task execution is crucial for effective risk mitigation. This study proposes 
+a novel hybrid multimodal system architecture, termed hybrid multimodal fatigue estimation 
+algorithm (HMFEA), which integrates a kinematic model, artificial intelligence (AI), and a physiological 
+model in a hierarchical cascade framework to model and estimate physical fatigue. The novel HMFEA 
+architecture relies on a hierarchical approach in which modules are arranged in a sequential order. A 
+set of inertial measurement units integrated into a proprietary smart clothing, the Smart Suit provides 
+the algorithm with continuous data streaming. Two neural network models, trained on data from 
+14 participants performing various MMH tasks in a controlled laboratory environment, enable task 
+recognition. Then, a physiology-inspired model based on metabolic energy consumption allows for 
+fatigue estimation. This cascading design offers modularity by enabling independent development of 
+each component and improved interpretability by combining physics- and physiology-based models 
+with data-driven learning in near-real-time operation. The HMFEA architecture is further validated on 
+five construction workers during relevant tasks on site. AI-based activity recognition achieved 94.6% 
+accuracy, while the HMFEA estimates fatigue with a mean absolute error of 7.1% against workers’ 
+self-reported questionnaires. The proposed system demonstrates high accuracy and continuous fatigue 
+estimation during work activities, resulting in a valid method to improve workplace safety while 
+preventing injuries.
+Keywords WMSDs, Physical fatigue, Artificial intelligence, Human activity recognition, Wearable 
+technologies, Construction
+The most prevalent occupational diseases in the industrial environment are Work-related Musculoskeletal 
+Disorders (WMSDs) caused by the prolonged performance of strenuous work, such as manual handling of 
+loads or long-term working in awkward postures/positions 1,2. This influences almost 10.5% of workers 3 and 
+has an estimated financial cost in 2007 of 240 billion euros4. Additionally, 85% of sick leaves in the construction 
+industry are related to WMSDs 5. To reduce WMSDs in industrial environments and ensure worker health and 
+well-being, different strategies have been employed, including ergonomic risk analysis 1,2 and active promotion 
+of worker fit and health 6. The ergonomic risk analysis aims to drive ergonomic interventions to optimize tasks 
+and workstation design, thereby mitigating risk factors 6,7. These interventions have been effective in reducing 
+WMSD incidence8, but they have not fully resolved the issue.
+In industrial and physically demanding environments, physical fatigue is considered a primary risk factor for 
+developing WMSDs for developing WMSDs 9. Prolonged or repetitive physical exertion without adequate rest 
+can lead to muscle exhaustion, reducing performance and increasing the risk of pain and injury 10. Therefore, 
+developing strategies that can monitor the increase in fatigue during the execution of industrial tasks can be a 
+possible preventive solution for WMSDs11.
+
+=== page 2 ===
+Scientific Reports |        (2026) 16:40108 2| https://doi.org/10.1038/s41598-026-69420-7
+www.nature.com/scientificreports
+Fatigue is a complex and multidimensional phenomenon that can be categorized into physical fatigue 12 and 
+mental fatigue13. Physical fatigue refers to a decline in the ability to perform physical activities or sustain physical 
+performance after prolonged or repetitive physical exertion. It is commonly associated with physiological 
+changes, such as reduced muscle capacity, altered movement patterns, metabolic rate, and decreased endurance. 
+In contrast, mental fatigue arises from prolonged cognitive demands and is associated with reduced attention, 
+impaired decision-making, and decreased cognitive performance14. Although physical and mental fatigue stem 
+from different mechanisms, they often manifest together; indeed, during real-life activities, one can trigger the 
+other. For instance, prolonged physical exertion can increase mental fatigue, which can in turn impair physical 
+performance.
+Researchers have utilized various methodologies and techniques to assess physical and mental fatigue, 
+employing both objective and subjective approaches15. Fatigue assessment focuses on interpreting collected data 
+to understand the nature, intensity, and functional impact of fatigue on an individual’s daily life, work activities, 
+or physical system. Even if there is not a gold standard method to assess the fatigue16, subjective scales are widely 
+adopted in occupational health, clinical evaluations, and workplace surveillance due to their simplicity and 
+low implementation cost, including Fatigue Severity Scale 17, Visual Analog Fatigue Scale 18, Multi-dimensional 
+Fatigue Inventory19, Brief Fatigue Inventory20, Fatigue Impact Scale21, Borg Ratings of Perceived Exertion22, and 
+NASA-TLX23.
+Recently, objective methodologies have been introduced via wearable devices, providing continuous, 
+factual, and accurate health data that are less susceptible to subjective interpretation24. The latter are extensively 
+applied in fields such as clinical rehabilitation, sports performance analysis, ergonomics, and human–robot 
+interaction15,25. Objective methodologies include Electromyography 26, Sonomyography 27, Near-Infrared 
+Spectroscopy28, Mechanomyography29, Acoustic Myography 30, Force Gauge 31, Metabolic Consumption 32, and 
+Motion Capture Systems33.
+Ultimately, researchers have proposed using wearable technologies and sensor networks for continuous 
+monitoring and prevention 34. Continuous monitoring refers to the continuous acquisition and streaming of 
+raw physiological data from sensors 35, which is contextually sent to a dedicated App or software for online 
+classification and analysis. The data and associated analysis can then be delivered to a remote cloud via WiFi 36, 
+particularly in Digitally Integrated Hospitals.
+Nevertheless, identifying the most suitable approach for industrial applications remains challenging 37. The 
+selection of the most suitable technology depends on multiple criteria, including validity, reliability, sensitivity, 
+measurement invasiveness, cost, portability, ease of use, and suitability for continuous monitoring38.
+Across many technologies that provide objective measurements in industry, the SmartCap has emerged 
+as a promising option for construction 39. It continuously assesses fatigue without interrupting work through 
+an electroencephalographic (EEG) assessment embedded in various types of headgear. However, the fatigue 
+calculations are unknown, and external validation is necessary 40. The PVT remains the most-researched 
+technological system, with the highest ratings of validity and reliability 41. Although the technology requires 
+workers to pause tasks to perform tests, it can be reasonably applied to construction because the test only takes a 
+few minutes of a worker’s time42. Several scientific works adopted the Empatica E4 wristband43–45, attributed its 
+precise measurements of Heart Rate Variability (HRV) and Heart Rate (HR), as well as its comprehensive data 
+collection capabilities without interfering with ongoing tasks. Moreover, the indirect estimation of fatigue from 
+HR can be affected by high variability and low precision.
+Researchers have also developed fatigue models based on detailed physiological mechanisms that simulate 
+the progression of muscle fatigue over time, as well as joint-level mechanical approaches that estimate fatigue 
+by analyzing joint kinematics, forces, and mechanical loading during movement 46–49. These models have 
+provided valuable insights into the mechanisms underlying muscle fatigue and have been successfully applied 
+in biomechanical and ergonomic studies. However, these approaches require controlled experimental data, such 
+as muscle force measurements or detailed biomechanical information, and rely on model-specific assumptions 
+regarding muscle dynamics and joint mechanics. Consequently, their deployment in real-world industrial 
+environments is limited, where such measurements are difficult to obtain continuously, workers perform diverse 
+and unpredictable tasks, and practical constraints often prevent the use of specialized instrumentation.
+Among advanced techniques that relies on AI algorithms for fatigue estimation, Machine Learning (ML) 
+and Deep Learning (DL) based algorithms are emerging as a proactive solution leveraging wearable sensors, 
+i.e., inertial measurement units (IMUs) 50 or vision-based 51 schemes. Lambay et al. 52 investigated the use of a 
+Recurrent Neural Network (RNN) for detecting physical fatigue using IMUs and Heart Rate (HR) sensors in 
+construction and manufacturing settings. They highlighted the difficulty of identifying fatigue and stressed the 
+importance of robust, comprehensive approaches to monitor and manage fatigue in environments characterized 
+by repetitive tasks. Similarly, Li et al. 53 proposed a decentralized method to monitor fatigue in construction 
+equipment operators using facial images, showing how it is possible to keep the system efficient while protecting 
+personal data. Additionally, Karvekar et al.54 used smartphone-based motion data to develop a machine learning 
+model for fatigue detection. The model achieved 91% accuracy for two fatigue levels (no fatigue vs. strong 
+fatigue), but accuracy declined to 78% and 64% when extended to three and four fatigue levels, respectively, 
+due to the increased difficulty of distinguishing finer states. Moreover, Zong et al. 55 performed a systematic 
+review on fatigue among construction workers, analyzing its causes, assessment methods, and the importance of 
+interventions aimed at reducing fatigue and improving occupational health and safety. Their findings highlight 
+the need for interventions capable of monitoring fatigue trends over time in construction workers.
+However, researchers have highlighted several limitations in the use of ML and DL based techniques. As 
+noted in52,54, the quality of data and the size of the dataset directly impact the performance of the ML and DL 
+models, thereby influencing the overall accuracy of the system. Additionally, 54 observed that as the number of 
+fatigue levels (no-, low-, medium-, and strong-fatigue) increases, the model’s accuracy drops considerably.
+
+=== page 3 ===
+Scientific Reports |        (2026) 16:40108 3| https://doi.org/10.1038/s41598-026-69420-7
+www.nature.com/scientificreports
+Both ML/DL-based and model-based approaches for fatigue estimation have limitations when used 
+independently. ML and DL methods require large amounts of high-quality data to achieve reliable generalization, 
+while model-based approaches depend on task-specific parameters, which can limit applicability and fail to 
+capture unmodeled factors such as individual variability. Consequently, relying on either approach alone may 
+result in less accurate fatigue estimation. Additionally, in both approaches (ML and DL-based and model-
+based), fatigue estimation is based on the overall task rather than at the sub-task level. However, it is important 
+to fully consider the sub-tasks as they impose varying levels of physical demand and lead to different fatigue 
+patterns56–58. Moreover, current literature lacks methods capable of performing fatigue estimation directly on 
+wearable devices, enabling real-time processing without relying on a central server to store and process data59.
+This work hypothesizes that a hybrid multimodal system architecture integrating a kinematic model, AI, 
+and a physiological model can improve the estimation of physical fatigue during MMH tasks and continuously 
+interpret and personalize fatigue estimates that closely correlate with workers’ self-reported fatigue. The 
+combination of a kinematic model, AI, and a physiological model allows each module to offset the limitations of 
+the other. The model-based component provides a physiological foundation, while AI captures complex patterns 
+from data, improving accuracy and generalizability. This hybrid approach also enhances interpretability and 
+robustness, producing more reliable fatigue estimations. Additionally, the developed model should operate on 
+continuous data streams from portable wearable sensing technology, enabling near-real-time fatigue monitoring 
+(whose intrinsic delay is typically due to natural biological lag). Indeed, physical fatigue is a dynamic and 
+progressive condition that can evolve throughout task execution (increasing and decreasing as a function of the 
+task performed60), enabling timely interventions.
+In this study, we developed a hybrid multimodal Fatigue Estimation Algorithm (HMFEA), a multimodal 
+framework that integrates a kinematic model, Human Activity Recognition (HAR), and a physiological fatigue 
+model for near-real-time fatigue estimation compatible with industrial workflow. The proposed framework 
+estimates worker fatigue as a function of the activities performed and can distinguish whether the worker is 
+handling a heavy object (Load/No-Load state) via an additional NN layer. The machine learning models for 
+HAR and Load/No-Load were trained on data collected from 14 participants in a laboratory setting while 
+performing typical MMH activities, and the whole system was validated with five experienced construction 
+workers performing their usual tasks in an operational construction site (TRL-6). Finally, the data was recorded 
+using a portable, custom-made device called the Smart Suit, specifically developed for monitoring construction 
+workers’ activities, which runs HAR algorithms on an embedded single-board computer.
+Methodology
+Hybrid multimodal fatigue estimation architecture
+The HMFEA architecture is a hierarchical, cascaded architecture in which modules are arranged sequentially, 
+as shown in Fig.  1. This architecture cascades from the top stage, data-driven predictions, to the bottom stage, 
+physics-constrained outputs. The architecture uses the output of one stage as the input to the next, enabling 
+enhanced accuracy, interpretability, and generalization. The core components and the cascade architecture are 
+described in the following subsections.
+Cascade stage-1
+This stage is responsible for the data acquisition and preprocessing. The raw data are acquired from the IMUs of 
+the Smart Suit and elaborated to provide physically instructed data through the implementation of a full-body 
+human kinematic model. This stage provides motion data, including angular velocities and accelerations of each 
+limb. In addition, limb trajectories are provided as joint angles using the kinematic model. This data set provides 
+a deterministic foundation for motion representation 61. This kinematic information is subsequently used as 
+input to the second stage of the framework, where it supports HAR.
+Cascade stage-2
+This stage comprises two branches of machine learning models running in parallel: Activity Recognition and the 
+Payload Recognition. The models fuse raw, heterogeneous signals and kinematic model output from stage 1. The 
+HAR uses an ML-based architecture, such as an NN, to extract spatiotemporal features and interpret the user’s 
+motion and Load/No-Load conditions. These models can adapt to individual user patterns and generalize across 
+diverse working scenarios. The models are robust since they are validated through the LOSO approach. This 
+stage outputs the classification of movement type and environmental interactions, such as payload recognition.
+Cascade stage-3
+This stage is based on a physiological model. This stage takes the activity classified from stage 2 as a contextual 
+input. It applies physiological constraints, including rest time, timing of specific heavy activities, and task-
+specific fatigue and recovery parameters, to estimate fatigue at the sub-task level in near-real-time. This stage 
+outputs the workers’ Remaining Endurance Capacity (REC) through a gamification approach by showing the 
+workers’ energy as a 0% to 100% representation.
+Smart suit (cascade stage-1)
+The smart clothing used for data collection and monitoring is the Smart Suit in its total-body version (TB-SS), 
+which has been developed within the BEEYONDERS European project (G.A. 101058548). More details are in61. 
+A patented mechanism embedded into the TB-SS ensures the sensor’s anchoring, stability, and anti-rotation 
+during usage, allowing the user to quickly wear the FB-SS and fasten all sensors with a single hand and without 
+supervision62. The sensors on the TB-SS are fully integrated into a standard industrial working garment specified 
+for high-visibility personal protective equipment compatible with UNI EN ISO 20471 63. Figure 2 shows the SS 
+
+=== page 4 ===
+Scientific Reports |        (2026) 16:40108 4| https://doi.org/10.1038/s41598-026-69420-7
+www.nature.com/scientificreports
+Fig. 2. The left image shows the smart clothing, the center image shows the sensor placement on the TB-SS, 
+and the right image shows the kinematic reconstruction.
+ 
+Fig. 1. The flowchart of a hybrid multimodal cascade architecture comprising stage-1 (kinematics), stage-2 
+(HAR), and stage-3 (physiology).
+ 
+
+=== page 5 ===
+Scientific Reports |        (2026) 16:40108 5| https://doi.org/10.1038/s41598-026-69420-7
+www.nature.com/scientificreports
+along with the kinematic reconstruction. The TB-SS integrates 10 IMU sensors strategically placed on key body 
+locations: 4 IMUs on the lower body, placed on the right/left shins and right/left thighs, and 6 IMUs on the 
+upper body, placed on the pelvis, sternum, right/left upper arms, and right/left lower arms. The system leverages 
+magnetometer-free IMUs, making it particularly suitable for industrial applications 64. A dedicated kinematic 
+model provides the relationships between body segments, establishing a deterministic and mathematically 
+rigorous framework for representing human motion. It embeds a single-board computer hidden in a custom 
+pocket of the suit, which is a Raspberry Pi 4 Model B (RPI 4B). The RPI connects to the IMU sensors via 
+UDP. Data is acquired at a sampling frequency of 50 Hz. The IMU sensors embedded in the TB-SS capture raw 
+motion signals (angular velocities and accelerations), which are subsequently processed using a biomechanical 
+kinematic model to generate joint angles. The fusion of angular velocities and accelerations from gyroscopes and 
+accelerometers, together with joint angles, is fundamental to improving HAR accuracy, as demonstrated in65,66.
+Human activity recognition (cascade stage-2)
+To monitor and classify the workers’ movements, a HAR algorithm was developed. The initial objective of this 
+algorithm is to identify and distinguish different MMH activities, particularly lifting, lowering, and carrying 
+tasks, as they occur in a real construction environment. Understanding these activities is essential because 
+fatigue accumulation is influenced by many factors, i.e., the nature of the task, the duration of the task, is the 
+task done with or without load. In fact, every task that a human performs draws on human energy differently, as 
+shown in57,58. The collection of data for HAR and the associated recognition of the activities achieves the first key 
+milestone toward HMFEA implementation. To facilitate this, we developed two HAR models: one for activity 
+recognition and a second one for Load/No-Load recognition. The steps involved in the HAR pipeline are shown 
+in Fig. 1 (stage-2).
+Hauling task, elementary movements, and sensor data
+Construction workers perform a wide array of complex tasks, and providing a solution for all of them can be 
+a significant challenge. In this study, we selected the hauling task and identified core elementary movements 
+that can be performed during the execution of this task. The elementary movements are categorized as static 
+(standing), cyclical (walking), and dynamic (squatting, stooping, single knee right (SKR), and single knee left 
+(SKL)) activities. In real scenarios, these elementary movements can occur in various sequences, representing 
+different variations of the hauling task. Rather than recording multiple trials of the full task, we recorded 
+each elementary movement separately. This approach allowed us to build a dataset by combining individual 
+elementary movements into different hauling task sequences while simplifying the labeling process, as labeling 
+single elementary movements is easier than annotating entire time-series sequences.
+Likewise, selecting the most effective combination of signals is essential to ensure that the HAR system 
+receives enough information to classify each activity accurately. The signal combination we selected for HAR 
+and Load/No-Load identification is the flexion/extension angles, accelerations, and gyroscope data from all 
+three axis of the IMUs for activity recognition as detailed in 65, however, we include all the lower body sensors 
+included in the SS such as right/left shins, right/left thighs and pelvis. For load and no-load recognition, we 
+develop an improved algorithm based on the approach presented in 67 that relies on joint angles from the right/
+left upper arms, right/left lower arms, and sternum data from the x-axis. Figure 3a shows the joint angle data for 
+the Load/No-Load phases.
+Transitional activities to improve HAR
+The concept of transitional activities has been introduced: phases of very short duration between two elementary 
+movements, such as standing to squat, standing to stoop, squatting to standing, and stooping to standing, among 
+others. The transitional activities are characterized by data that is challenging to categorize in a specific label, 
+particularly because the user is changing from one posture to another and contains features from both postures.
+Fig. 3. ( a) Joint angles data from right/left lower arm while holding a load and no load. (b) Joint angles 
+from the right/left hip and the right/left knee while performing different activities. The dotted box represents 
+transitions.
+ 
+
+=== page 6 ===
+Scientific Reports |        (2026) 16:40108 6| https://doi.org/10.1038/s41598-026-69420-7
+www.nature.com/scientificreports
+The introduction of transitional activities serves two purposes: first, to improve the accuracy in the 
+identification of all elementary movements; and second, to address the difficulty in distinguishing the initial 
+and final phases of elementary movements, which often leads to misclassifications, as previously discussed in 
+our contribution65,66. Figure 3b shows an example of a sequence of activities underlying the transitional activity 
+between the elementary actions of standing and squatting.
+Training data and experimental protocol
+The training dataset was collected in a controlled laboratory environment using fourteen (14) male participants 
+(age 30 ± 5 years, height 179 ± 9 cm, and weight 80 ± 8 kg), none of whom were employed as construction workers. 
+Since most workers in the construction industry are male (more than 90%68, this sample is representative of the 
+target workforce. The sample size of 14 participants was selected based on our previous work 66, in which NN-
+based activity recognition with a WS of 20 samples achieved 92% accuracy when trained on only 7 participants. 
+To improve the robustness and generalizability of the proposed framework, the number of participants in the 
+present study was doubled.
+Before the experiment, all participants were briefed on the experimental protocol, which was approved 
+by the Ethics Committee of Liguria (protocol reference number: CER Liguria 001/2019) and complied with 
+the Declaration of Helsinki. The experiment was performed in accordance with the relevant guidelines and 
+regulations. Written informed consent was obtained from all participants prior to their inclusion in the study, 
+and all participants provided consent for the publication of this study.
+During the experiment, all participants performed 10 repetitions of each dynamic activity. For instance, 
+each participant completed 10 squats with a 2-s standing interval between consecutive repetitions, following 
+the sequence: stand → stand-to-squat → squat → squat-to-stand → stand. In this sequence, stand and squat 
+were defined as elementary movements, while stand-to-squat and squat-to-stand were classified as transitional 
+activities. The same protocol was applied consistently to all other dynamic activities. For static and cyclical 
+activities, the protocol consisted of 20 s of standing followed by 40 s of walking on a treadmill set at 3 km/h. 
+Figure 4 illustrates a participant engaging in various activities in a laboratory setting while wearing TB-SS.
+Segmentation/windowing
+To prepare the data collected from the TB-SS for the HAR algorithm, we applied overlapping segmentation/
+windowing69. The optimal window size depends on both the type of activity and the environment in which it 
+is performed. In real-world environments, workers often execute activities in rapid succession, and a smaller 
+window size facilitates faster and more responsive recognition. Moreover, transitional activities, which occur 
+over very short durations, carry important information about the switch from one activity to another (the 
+average duration of transition activities is 400 ms). In this study, we selected a window size of 20 samples with a 
+50% overlap to balance timely recognition and accurate detection of transitions as well as other activities. This 
+window size was selected based on the analysis done in our previous work66.
+Feature extraction and principal component analysis
+Feature extraction is a dimensionality reduction approach that transforms raw data into a feature space, 
+highlighting important underlying information. In this study, we extracted two separate feature sets. For HAR, 
+we grounded our approach on the work presented in 66, where we extracted the mean, variance, 25th and 75th 
+percentiles, interquartile range, standard deviation, maximum, minimum, root mean square, skewness, and 
+kurtosis in the time domain. Then, we also introduced a set of frequency-domain features, including maximum 
+power, total power, mean power, variance of power, skewness, and kurtosis70. For load and no-load recognition, 
+we extracted time-domain features, i.e., mean, variance, 25th and 75th percentiles, standard deviation, 
+maximum, minimum, root mean square, skewness, and kurtosis 70. Principal Component Analysis (PCA) was 
+then applied to reduce feature dimensionality, preserve key information, eliminate correlated features, and 
+mitigate overfitting. A variance threshold of 95% was used for PCA to retain the most informative components.
+Machine learning model
+The extracted features were used as input for a machine learning model to classify the workers’ activities. In 
+this study, we developed two separate feed-forward Neural Network (NN) models, which were evaluated as the 
+Fig. 4. Participant performing different activities while wearing TB-SS (a) Stand (b) Walk (c) Squat (d) Stoop 
+(e) Single Knee Right (SKR), (f) Single Knee Left (SKL).
+ 
+
+=== page 7 ===
+Scientific Reports |        (2026) 16:40108 7| https://doi.org/10.1038/s41598-026-69420-7
+www.nature.com/scientificreports
+most lightweight and performing in our previous paper 66. The first model was used to recognize the activity of 
+workers, while the second model was used to recognize the load and no-load states. The two NNs have a single 
+hidden layer with 261 neurons, optimized with Bayesian Optimization71 to capture workers’ activities fully.
+After recognizing activities and load/no-load phases, we used rule-based mapping (as shown in Fig. 1 stage-2) 
+to combine the output of both models to present a final composite label as an activity. Table 1 shows the overall 
+rule-based mapping that was implemented to identify the final activity.
+Endurance, fatigue, and recovery modelling (cascade stage-3)
+This work considers the worker’s endurance, or stamina, the available energy that the worker can use before 
+getting tired. In the gamification approach proposed in this work, we set the initial value at 100% at the start of 
+the test period. We have called this quantity Remaining Endurance Capacity (REC), and it reduces consequently 
+with the task performed. If the remaining worker’s endurance after performing physical activities decreases 
+below a certain threshold (about 20%), this indicates high fatigue. When REC is 100%, it indicates that the worker 
+perceives no fatigue. As the subject performs physical activities, fatigue accumulates, gradually decreasing the 
+worker’s endurance. Recovery occurs during rest periods, allowing the worker to regain energy and restore 
+endurance. Similarly, ISO 11228-3 and ISO 11226-3 report an analogous approach using descriptive mathematical 
+functions for fatigue progression and rest time 72–75. In this framework, task-specific fatigue accumulation and 
+recovery are assumed to progress linearly with the duration of the performed activity.
+The accumulation of fatigue is shown in Eq. (1), the recovery phase is shown in Eq. (2):
+ REC𝑡𝑡𝑡𝑡 = REC𝑡𝑡 −𝐾𝐾fatigue × Δ𝑡𝑡 (1)
+ REC𝑡𝑡𝑡𝑡 = REC𝑡𝑡 +𝐾𝐾recovery × Δ𝑡𝑡 (2)
+Where REC is the Remaining Endurance Capacity expressed in %, 𝐾𝐾fatigue is the task-specific Fatigue Rate 
+coefficient, the 𝐾𝐾recovery is the Recovery Rate coefficient, and Δ𝑡𝑡 is the duration of the task in seconds.
+The most crucial aspect of Eqs. ( 1) and ( 2) is selecting the optimal values for 𝐾𝐾fatigue and 𝐾𝐾recovery. This is 
+important because everyone accumulates and recovers from fatigue at different rates, depending on several 
+factors, such as age, type and duration of activity, work technique, physical health, training on the task, amount 
+of load being carried, etc 76. To determine 𝐾𝐾fatigue for each activity, we utilized the compendium of physical 
+activities that reports the measurement of Metabolic Equivalent of Task (MET) applied to a vast library of 
+different activities56. The MET was introduced by Balke et al.77 to facilitate comparisons of the energy demands 
+of different physical activities. MET reflects the energy cost of a physical activity relative to resting metabolic 
+rate, which is oxygen consumption of 3.5 mL of oxygen ( 𝑂𝑂2) per kilogram of body weight per minute (mL/kg/
+min) and is equivalent to 1 kcal/kg/h, and also 1.162 W/kg.
+Each activity performed by the workers is associated with a specific MET. Equations ( 3) and ( 4) show the 
+𝐾𝐾fatigue and 𝐾𝐾recovery of a generic activity. The ergonomics standards (ISO 11228-3 and ISO 11226-3) state that 
+workers should rest 1 minute every 5 minutes of activity, thus implying a recovery rate faster than a tiring rate. 
+This concept is also supported in muscle modeling and analysis-related works, such as 78,79, where the muscle 
+activity increases recovery 10-fold during rest intervals, thus showing a faster recovery during rest than during 
+Activity Load Status Mapped Action
+Stand Load Standing with load
+Walk Load Carrying load
+Squat Load Squat with Load
+Squat → Transition Load Lifting load from ground
+Stoop Load Stoop with Load
+Stoop → Transition Load Lifting load from ground
+SKR Load SKR with Load
+SKR → Transition Load Lifting load from ground
+SKL Load SKL with Load
+SKL → Transition Load Lifting load from ground
+Stand No-Load Standing
+Walk No-Load Walking
+Squat No-Load Squat with No-Load
+Transition → Squat No-Load Lowering to lift load
+Stoop No-Load Stoop with No-Load
+Transition → Stoop No-Load Lowering to lift load
+SKR No-Load SKR with No-Load
+Transition → SKR No-Load Lowering to lift load
+SKL No-Load SKL with No-Load
+Transition → SKL No-Load Lowering to lift load
+Table 1 . Rule-based mapping of Activity and Load/No-Load to final action label.
+ 
+
+=== page 8 ===
+Scientific Reports |        (2026) 16:40108 8| https://doi.org/10.1038/s41598-026-69420-7
+www.nature.com/scientificreports
+ongoing contractions. Therefore, since the recovery ratio is faster than the building of fatigue, we have set Fatigue 
+to Recovery ratio (𝛼𝛼) equal to 5 times the 𝐾𝐾fatigue for Carrying Load.
+ 𝐾𝐾fatigue(Activity(𝑥𝑥𝑥𝑥 𝑥 MET(Activity(𝑥𝑥𝑥𝑥 𝑥 𝑥𝑥𝑥𝑥𝑥 Jkg−1 s−1 (3)
+ 𝐾𝐾recovery(Activity(𝑥𝑥𝑥𝑥 𝑥 𝑥𝑥 𝑥 𝐾𝐾fatigue(Activity(𝑥𝑥𝑥𝑥 (4)
+Even if these coefficients should be subject-specific, we wanted to avoid any calibration methods, leaving this for 
+future work. To validate the proposed method and, at the same time, develop a generalizable approach that could 
+easily provide a consistent comparison of REC across subjects, we have obtained activity-specific population-
+level coefficients. Therefore, fatigue and recovery coefficients were estimated for each activity and normalized to 
+the average power-to-weight ratio that an average male worker can generate during a heavy task over one hour 
+(initial energy (IE) = 1.5 W/kg × 3600 s ≈ 5.4 kJ/kg). The fatigue and recovery coefficients under the evaluated 
+task conditions are then normalized by IE and shown in Table 2.
+Duty cycle
+Duty cycle (DC)80 represents the proportion of time a worker spends performing active physical work relative 
+to the total task duration, including rest periods. High duty cycles indicate sustained physical effort with 
+minimal recovery. This metric is critical for assessing workload and cumulative fatigue, as higher duty cycles are 
+associated with increased physical strain and a greater risk of WMSDs. The duty cycle can be calculated using 
+the following formula:
+ 
+Duty Cycle (%) = ( Total Holding Time Total Holding Time + Rest Time ) × 100
+Testing data and experimental protocol
+The experimental protocol for the testing phase of the HMFEA was designed in a relevant construction building 
+site, where five workers were involved to perform MMH tasks. The method was pre-trained using laboratory 
+data collected from 14 participants as presented in Section “ Training data and experimental protocol ”. Five 
+workers from a building construction site volunteered to participate in the study. All participants were males 
+(age 30 ± 17 years, height 176 ± 6 cm, and weight 80 ± 4 kg) with construction work experience of 10 years 
+on average and were recruited on-site. Their regular duties involve MMH tasks such as lifting, lowering, and 
+carrying construction materials. The workers did not have any recent musculoskeletal injuries or medical issues 
+that could impact their physical performance. The hauling task required participants to repeatedly lift and 
+transport construction materials between two designated loading stations, positioned approximately 12 meters 
+apart. Each work cycle began with three consecutive trips carrying three bricks with a combined weight of 10 kg. 
+This was immediately followed by a single trip transporting a cement bag weighing 25 kg. To manage physical 
+strain, each cycle concluded with a free walk across the same distance (12 m) without any load. Together, these 
+five tasks constituted one complete sequence of activity. The sequence was then repeated continuously for the 
+duration of the trial, which lasted 1 hour. Figure 5 shows construction workers lifting bricks, carrying bricks, and 
+carrying a cement bag. Each subject was free to take a break and rest at any time before resuming the sequence.
+Perceived fatigue questionnaires and NASA-TLX
+In addition to recording motion data with TB-SS, each worker also completed self-reported questionnaires at 
+the beginning, at the first third, second third, and at the end of their tasks to assess perceived fatigue. Perceived 
+fatigue was used as a reference for validating the proposed HMFEA method. Perceived fatigue was rated on 
+a five-point verbal scale (very low, low, moderate, high, and very high), corresponding to the CR-10 scale 22, 
+ranging from 1 (very low) to 7 (very high), as shown in Table 3. This transformation enables us to use a 0–10 
+scale for the worker’s fatigue in subsequent mathematical manipulations.
+Moreover, at the end of the test, the workers were asked to complete the NASA Task Load Index (NASA-
+TLX) as well23. The NASA-TLX measures perceived workload across six dimensions: mental demand, physical 
+demand, temporal demand, performance, effort, and frustration. Each dimension is rated on a 0–20 scale, where: 
+Coefficient Activity Value
+𝐾𝐾fatigue
+ Lifting Load 12.2
+ Lowering Load 12.2
+ Squatting with Load 12.2
+ Carrying Load 0.8
+ Standing with Load 5.8
+ Squatting with No Load 3.8
+𝐾𝐾recovery
+ Walking 5.7
+ Standing 6.8
+Table 2 . Averaged fatigue and recovery coefficients for different activities expressed in W/Kg Each coefficient 
+is then normalized against IE for a REC representation in the range 0–100%.
+ 
+
+=== page 9 ===
+Scientific Reports |        (2026) 16:40108 9| https://doi.org/10.1038/s41598-026-69420-7
+www.nature.com/scientificreports
+0 means very low and 20 means very high. In this study, only the physical demand and effort from NASA-TLX 
+were considered for comparison with the reported perceived fatigue.
+Results
+The results of this study are divided into several subsections: test sample validation using RECv and DC, analysis 
+of activity clusters, activity and load/no-load recognition accuracies and F1-scores, percentage of activities 
+performed by workers, and endurance capacity and perceived fatigue questionnaires.
+Test sample validation using REC𝐕𝐕 and DC
+To verify whether the number of construction workers included is sufficient to validate the HMFEA, the REC𝑉𝑉 
+(Remaining Endurance Capacity for Validation) and DC were compared. The REC𝑉𝑉 was derived directly from 
+PFQ as REC𝑉𝑉 = 100 – PFQ. Table 4 reports REC𝑉𝑉 and DC for each worker at the end of the shift, whereas Fig. 6a,b 
+illustrate the relationship between REC𝑉𝑉 and DC, showing that lower REC𝑉𝑉 values correspond to higher DC 
+and vice versa. Previous studies 81 have also shown an inverse relationship between these two measures: as the 
+proportion of active work increases, fatigue accumulates more quickly, reducing the worker’s capacity to sustain 
+further effort.
+Spearman’s correlation analysis was performed to evaluate the relationship between DC and REC𝑉𝑉, yielding 
+𝜌𝜌 𝜌 𝜌𝜌𝜌𝜌𝜌, indicating an almost perfect negative association. The interpolation between DC and REC𝑉𝑉 is linear 
+with a negative first-order coefficient of 𝑐𝑐1 = −1.33. In addition, the square error of the interpolation, 𝑅𝑅2 = 0.94
+Workers F S E PFQ RECv DC (%)
+Worker–1 2.7 2.8 3.3 47.6 52.4 61.6
+Worker–2 2.5 3.7 4.0 57.1 42.9 71.5
+Worker–3 2.0 2.2 2.5 35.7 64.3 54.5
+Worker–4 2.3 2.3 3.3 47.6 52.4 67.3
+Worker–5 3.3 4.0 4.8 69.0 31.0 78.1
+Table 4 . PFQ (scale 1–7) from workers depicting at first third (F), second third (S), and the End (E). At the 
+beginning, all workers score 1 PFQ. PFQ (%) (End PFQ / Total PFQ scale), RECv (%) (100-PFQ), and Duty 
+cycle (DC (%)) between REC and RECv.
+ 
+Perceived Fatigue Description
+1 Very Low
+3 Low
+4 Moderate
+5 High
+7 Very high
+Table 3 . Perceived fatigue questionnaire (PFQ) rating scale.
+ 
+Fig. 5. Workers performing MMH activities while wearing the TB-SS.
+ 
+
+=== page 10 ===
+Scientific Reports |        (2026) 16:40108 10| https://doi.org/10.1038/s41598-026-69420-7
+www.nature.com/scientificreports
+, shows a good level of interpolation. These findings indicate that the sample size selected for validating the 
+HMFEA effectively captures the inverse relationship between DC and REC𝑉𝑉, and that the selected subjects 
+exhibit physical characteristics similar to those observed in the DC-perceived fatigue relationship, with minor 
+deviations from worker 4.
+Perceived fatigue questionnaire and NASA TLX comparison
+To assess the validity of the PFQ as a subjective measure of fatigue, its relative 𝑅𝑅𝑅𝑅𝑅𝑅𝑣𝑣 value was compared with 
+the Physical Demand (PD) and Effort (E) dimensions of the NASA-TLX. These two dimensions were selected 
+because they are the most relevant indicators of physical fatigue among the six NASA-TLX dimensions.
+Table 5 shows PD and E expressed in %. While differences in absolute values are observed, the t-test indicates 
+statistical significance between both PD and E with 𝑅𝑅𝑅𝑅𝑅𝑅𝑣𝑣 (p=0.016, and p=0.029, respectively). Thus, supporting 
+the use of PFQ as a correlate of physical fatigue.
+Analysis of activity clusters
+To demonstrate the effectiveness of our proposed approach, which integrates transitional activities with 
+elementary movements, we applied Linear Discriminant Analysis (LDA) to visualize how activities cluster 
+along the three most discriminative components. We also compared the structure of these clusters with two 
+of our earlier methods: 65, which considered only elementary movements, and 66, which included transitions as 
+separate labeled activities along with elementary movements and implemented time-domain feature extraction 
+on accelerations and joint angles only. The method introduced in this work applies feature extraction to both 
+the time and frequency domains and also incorporates the gyro signal, along with accelerations and joint angles. 
+Figure 7 illustrates the flow of the three approaches, along with the cluster visualization. Our comparison focused 
+on three quantitative indicators: (i) The Silhouette Score, (ii) The distance from the origin to each activity cluster’s 
+centroid (Origin → Activity), (iii) The distance between the transition cluster centroid and each activity cluster 
+centroid (Transition → Activity).
+The Silhouette Score reflects how well individual samples align with their assigned clusters relative to 
+neighboring clusters. Meanwhile, the centroid-to-origin and centroid-to-transition distances capture how 
+clearly separated the activity groups are in feature space. Table 6 summarizes these quantitative evaluations.
+As shown in Table 6, A1 exhibited clear improvements over A0 in the silhouette score. The comparison 
+between A0 and A1 is shown in column SS-1, where the results display the percentage of improvement for each 
+task. Notably, the upgrades are particularly for Stoop (39.54%), SKR (33.38%), and SKL (40.31%). A2 further 
+improved performance relative to A1, most notably for Transition (87.48%), Walk (24.92%), and SKR (17.95%). 
+The comparison between A1 and A2, as expressed in the silhouette score, is shown in column SS-2.
+Worker PD PD (%) E (1-E) (%) RECv
+1 14.5 72.5 14 70 52.4
+2 9.5 47.5 11 55 42.9
+3 14.0 70.0 11 55 64.3
+4 15.0 75.0 13 65 52.4
+5 17.0 85.0 14 70 31.0
+Table 5 . Physical Demand (PD), PD (%) (Physical Demand Score/Total Scale), Effort (E), E (%) (Effort Score/
+Total Scale), 𝑅𝑅𝑅𝑅𝑅𝑅𝑣𝑣.
+ 
+Fig. 6. Comparison and Inverse relationship between REC𝑉𝑉 and DC.
+ 
+
+=== page 11 ===
+Scientific Reports |        (2026) 16:40108 11| https://doi.org/10.1038/s41598-026-69420-7
+www.nature.com/scientificreports
+In terms of centroid distance from the origin (origin to activity), A1 outperformed A0 across all activities 
+(results are displayed under the column OA-1 for the comparison between the methods A0 and A1), and A2 
+delivered additional improvements over A1 (results are displayed under the column OA-2 for the comparison 
+between the methods A1 and A2). Notable results for A2 with respect to the A1 method are for Transition 
+(93.56%), Walk (68.08%), and Stand (45.5%).
+Finally, we have examined the distance of the cluster centroid between the transition cluster and each activity 
+cluster for the current approach against the previous approach that also included transitions (A1). A2 achieved 
+improvements across all activities as shown in column TA-2. This analysis revealed that our current approach is 
+a clear improvement over our previous works65,66.
+Activity and load/no-load recognition
+To estimate the fatigue of construction workers using the HMFEA, the first step was to classify their activities. To 
+accomplish this, two NN models were implemented: one for activity recognition and another for distinguishing 
+Load/No-Load recognition. The accuracy of elementary movements and transitions, averaged across all workers, 
+is presented in Table 7, while the overall classification accuracy of individual workers is shown in Table 8. The 
+Fig. 7. The top figure presents the three approaches termed as A0, which is based on65 using angles, 
+accelerations, and velocities along with time-domain features. A1, which is based on66 using angles and 
+accelerations along with time-domain features. A2 is based on our current approach, which utilizes angles, 
+accelerations, and gyroscope, along with time and frequency-domain features. The bottom figure shows (a) 
+cluster analysis based on A0 with no transition. (b) Cluster analysis of elementary movements and transitions 
+based on A1. (c) Cluster analysis of elementary movements and transitions based on A2 (current approach).
+ 
+
+=== page 12 ===
+Scientific Reports |        (2026) 16:40108 12| https://doi.org/10.1038/s41598-026-69420-7
+www.nature.com/scientificreports
+NN model for activity recognition (multi-class recognition) was pre-trained with data from the laboratory and 
+was tested with data from each worker, achieving a Mean Classification Accuracy (MCA %) of 96.6 ± 1.5% and 
+F1-score of 95.9 ± 2%. Similarly, the NN model for Load/No-Load recognition (binary class recognition) also 
+yielded an MCA of 92.7 ± 5% and an F1-score of 90.9 ± 7.9%.
+Percentage of activities
+In addition to reporting accuracy and F1-scores, we also analyzed the proportion of each activity performed by 
+workers during the MMH activities. The results for the percentage of activities are shown in Table 9. Expressing 
+activity proportions as percentages provides insight into task composition and workload distribution, enabling 
+ergonomic assessment, comparison across workers, and validation of model outputs in real-world MMH tasks. 
+From Table 9, it is evident that the most frequently performed activity was carrying (walking with a load) 36.9 
+± 4.4%, which was followed by free walks (walking with no load) 16.4 ± 2.2%. This analysis also revealed that 
+the testing data were highly unbalanced; however, the classifier still produced promising results. Additionally, 
+the workers showed a preference for performing squats (with load and without load), which is an ergonomically 
+better posture compared to other activities, such as stooping82.
+Workers
+Activity (%) Load/No-Load (%)
+Accuracy F1 Score Accuracy F1 Score
+W1 95.5 94.1 98.1 98.1
+W2 96.7 96.4 91.5 91
+W3 99.3 99.3 97.4 97.3
+W4 95.9 94.6 86 78.4
+W5 96.1 95.4 90.6 89.5
+Mean ± Std 96.6 ± 1.5 95.9 ± 2 92.7 ± 5 90.9 ± 7.9
+Table 8 . Accuracies and F1-scores of workers for Activity and Load/No-Load Recognition.
+ 
+Activity Accuracy (%)
+Stand 97.6 ± 1.4
+Walk 98.2 ± 1.3
+Squat 97.9 ± 1.2
+Stoop 98.6 ± 2.4
+SKR 98.2 ± 3.3
+SKL 99.6 ± 0.6
+Transition 85.2 ± 8.8
+Table 7 . Accuracy results for different activities.
+ 
+Activity
+Silhouette Score Origin → Activity Transition → Activity
+A0 A1 A2 SS-1 (%) SS-2 (%) A0 A1 A2 OA-1 (%) OA-2 (%) A1 A2 TA-2 (%)
+Stand 0.73 0.77 0.78 4.46 1.57 1.93 2.10 3.05 8.81 45.50 3.74 4.45 18.98
+Walk 0.67 0.73 0.91 8.83 24.92 3.77 4.18 7.03 11.08 68.08 6.28 9.55 52.15
+Squat 0.62 0.71 0.81 13.70 14.42 5.15 6.68 8.84 29.87 32.19 8.58 10.74 25.23
+Stoop 0.55 0.77 0.85 39.54 10.27 5.22 7.85 7.01 50.31 10.79 8.91 10.52 17.99
+SKR 0.49 0.65 0.77 33.38 17.95 4.56 6.85 6.85 50.37 0 8.08 9.41 16.54
+SKL 0.52 0.72 0.82 40.31 12.98 5.45 8.61 10.22 57.97 18.71 9.47 11.03 16.47
+Transition N/A 0.10 0.19 N/A 87.48 N/A 1.07 2.08 N/A 93.56 N/A N/A N/A
+Table 6 . A0 65 represents time domain features with angles, accelerations, and velocities, but no transition class; 
+A166 represents time domain features with angles, accelerations, and transition class; and A2 represents time 
++ frequency domain features with angles, accelerations, gyroscope, and transition class. SS-1 and SS-2 are the 
+absolute percentage differences between A0 and A1 (A1-A0) and between A1 and A2 (A2-A1), respectively, 
+w.r.t the silhouette score. OA-1 and OA-2 are the absolute percentage differences between A0 and A1 (A1-A0) 
+and between A1 and A2 (A2-A1), respectively, w.r.t the origin to activity centroid distance. TA-2 is the absolute 
+percentage difference between A1 and A2 (A2-A1) w.r.t the transition to activity centroid distance.
+ 
+
+=== page 13 ===
+Scientific Reports |        (2026) 16:40108 13| https://doi.org/10.1038/s41598-026-69420-7
+www.nature.com/scientificreports
+Endurance capacity and perceived fatigue questionnaire
+Table 10 and Fig.  8 show the results of REC for each worker along with results of REC𝑉𝑉 calculated from the 
+Perceived Fatigue Questionnaire (PFQ). Whereas Fig.  9 shows REC over time for each worker for the duration 
+of the shift. The HMFEA provided continuous fatigue monitoring at the sub-task level and to verify the validity 
+of the developed model, the results of REC and REC𝑉𝑉 were compared. The mean absolute difference between 
+REC and REC𝑉𝑉 was 7.1% ± 5.1%. This indicates that our system’s estimates are close to participants’ subjective 
+ratings, with only minor deviations, suggesting that it could provide reliable fatigue-based quantitative data that 
+previously relied on qualitative assessments.
+Discussion
+This work presented a novel HMFEA that integrated a kinematic model, HAR, and a physiological model in a 
+hierarchical cascade framework to estimate and monitor fatigue and recovery of workers during MMH activities. 
+Two HAR models were developed: Activity Recognition and Load/No-Load Recognition, which were combined 
+to recognize the overall activity of the workers. Following that, a physiological model was developed based on 
+ISO 11228-372 and ISO 11226-373 indications that associate each classified activity with a characteristic value of 
+fatigue and recovery rate during MMH activities.
+The HMFEA presented in this work relies on accurate recognition of both activities and load/no-load states. 
+For activity recognition, the model achieved an accuracy of 96.6 ± 1.5% with an F1-score of 95.9 ± 2%. The 
+accuracy and F1 score are competitive with existing work on HAR in construction83–85. Reported accuracies for 
+on-site studies typically range from 75 to 89%, depending on the number of activities and the complexity of the 
+environment. Although controlled laboratory studies 86,87 with fewer activities report higher accuracies (above 
+95%), these conditions are not representative of real construction sites. Nonetheless, the model’s accuracy and 
+Fig. 8. Bar plot of REC based on HMFEA and RECv based on questionnaire.
+ 
+Workers REC RECv AD
+Worker-1 44.5 52.4 − 7.9
+Worker-2 44.9 42.9 1.9
+Worker-3 58.3 64.3 − 5.9
+Worker-4 44.5 52.4 − 7.9
+Worker-5 19.4 31.0 − 11.6
+Table 10. REC (%) based on HMFEA, 𝑅𝑅𝑅𝑅𝑅𝑅𝑣𝑣 (%), and their Absolute Difference (AD (%)).
+ 
+Workers
+Stand Wal k Squat Stoop SKR SKL Transition
+NoLoad Load NoLoad Load NoLoad Load NoLoad NoLoad NoLoad NoLoad Load
+W1 11.1 9.0 15.1 37.4 6.5 7.0 3.8 3.9 3.9 5.3 7.6
+W2 9.0 7.1 14.1 38.1 6.2 11.9 4.8 4.8 4.9 3.8 8.0
+W3 8.1 5.0 20.0 32.3 11.1 8.6 3.3 3.5 3.6 6.0 7.7
+W4 4.4 7.3 16.8 33.3 0.7 18.3 4.4 4.6 4.8 2.9 12.3
+W5 5.2 5.8 16.1 43.3 7.3 10.5 2.5 2.4 2.6 4.2 6.8
+Table 9 . Percentage (%) for each activity performed by workers during MMH activities.
+ 
+
+=== page 14 ===
+Scientific Reports |        (2026) 16:40108 14| https://doi.org/10.1038/s41598-026-69420-7
+www.nature.com/scientificreports
+F1-scores above 95%, achieved in this work,have been validated in a construction site, demonstrating robust 
+recognition capability under real-world conditions.
+The individual activity accuracy demonstrates strong overall model performance, with all primary activities 
+except transitions exceeding 97%. This highlights the model’s ability to reliably differentiate static, cyclic, and 
+dynamic movements such as standing, walking, squatting, stooping, SKR, and SKL. In contrast, the transitions 
+yielded a lower accuracy of 85.2 ± 8.8%, which is expected due to their brief, highly variable nature and temporal 
+overlap with adjacent activities, making it inherently more challenging to classify. However, previous studies88,89 
+conducted in controlled laboratory environments have reported transition accuracies ranging from 89 to 96% 
+for basic daily activities. Although the accuracy of transitions is comparatively lower, it is important to underline 
+that validation data were collected in real-world, unconstrained environments, which introduce considerably 
+more variability and labeling challenges. Therefore, real-world HAR represents an important advancement over 
+the state of the art.
+The mean absolute difference between the workers’ self-reported fatigue at the end of the test and the 
+estimated fatigue by the proposed HMFEA framework was 7.1% ± 5.1%, corresponding to an overall 93% 
+accuracy. This result demonstrates the high reliability of the proposed method, which moreover allows for 
+continuous monitoring. When compared with the state of the art, in 90, the authors developed an ML-based 
+system using SVM with EMG and heart rate variability signals, achieving an accuracy of 82% for fatigue 
+classification. Similarly, in 91, both machine learning (SVM, Logistic Regression, Random Forest) and deep 
+learning (CNN) models were employed using ECG signals, where the best-performing DL model achieved an 
+accuracy of 83%. In another study92, fatigue classification was performed using IMU and heart rate sensor data 
+with several ML algorithms (SVM, LDA, kNN), with SVM yielding the highest accuracy of 94%. However, these 
+studies primarily focus on classifying fatigue into discrete levels (e.g., high, medium, low, or no fatigue) rather 
+than providing a continuous fatigue estimation. In contrast, the proposed HMFEA achieves higher accuracy, 
+providing continuous fatigue estimation in a gamification form within a 0–100% range, offering a more granular 
+and informative assessment of worker fatigue.
+The HMFEA performance and method robustness are based on the HAR segment-based approach, since 
+a new activity is classified every 0.2 s. If a misclassification arises, it marginally impacts the fatigue estimation. 
+Figure 10 illustrates this behavior by overlaying the HAR predictions on the actual signal. A single misclassified 
+segment (highlighted in yellow) leads to a brief deviation in the REC computed from the corresponding 
+equations. However, because subsequent segments are correctly classified, the error is quickly overridden, and 
+the estimated REC realigns with the true value.
+Fig. 9. Continuous REC estimation (red) based on HMFEA for all workers while performing MMH activities, 
+the 𝑅𝑅𝑅𝑅𝑅𝑅𝑣𝑣 (black) is calculated from the perceived fatigue reported by each worker at the beginning, 1/3, 2/3, 
+and the end of the test. (a) Worker-1 (b) worker-2 (c) worker-3 (d) worker-4 (e) worker-5.
+ 
+
+=== page 15 ===
+Scientific Reports |        (2026) 16:40108 15| https://doi.org/10.1038/s41598-026-69420-7
+www.nature.com/scientificreports
+Limitations
+Fatigue and recovery coefficients, as well as the initial energy of each subject, are subject to subject variability. 
+Physiological and activity responses to fatigue vary widely among individuals due to differences in age, fitness 
+level, body composition, load, metabolic rate, and task familiarity. Therefore, an ideal approach for this method 
+would require calibration and optimization of the hyperparameters (fatigue and recovery coefficients) of the REC 
+equation of the HMFEA. Due to the need to easily compare results between different tested subjects, we avoid 
+implementing any coefficient calibration. Therefore, limitations for this work concern the potential coefficient 
+optimization of the REC hyperparameters to improve HMFEA performance. Future work will address this 
+limitation by incorporating a human-in-the-loop approach 93 to enable subject-specific optimization of these 
+coefficients.
+Additionally, this study has limited generalizability, as females were not included in the experimental sample. 
+Including female participants in future studies would help broaden the study’s applicability.
+Conclusion
+Workers’ physical fatigue is a primary risk factor for the onset of WMSDs and injuries, particularly when 
+prolonged physical exertion occurs without sufficient recovery periods. The Smart Suit, a portable smart clothing 
+developed for construction workers, can continuously monitor the remaining endurance capacity (REC), 
+allowing for alerting in case a critical fatigue level arises during working activities. This study proposed a novel 
+hybrid multimodal HMFEA that integrates a kinematic model, 2 HAR models, and a physiological model to 
+continuously estimate fatigue in near-real time. This novel approach enables granularity-aware fatigue estimation 
+that achieves 96.6% accuracy for activity recognition and 92.7% for Load/No-Load recognition, with a mean 
+absolute difference of 7.1% between the estimated fatigue and the self-reported one. Moreover, the use of on-site 
+data collected from real construction workers underscores the approach’s practical relevance and applicability. 
+This multimodal cascade architecture represents a significant advancement in smart wearable technologies by 
+seamlessly integrating deterministic physical models, adaptive ML algorithms, and biological constraints. The 
+hierarchical structure ensures that predictions are both data-driven and physiologically plausible, addressing 
+critical limitations of purely model-based or purely learning-based approaches. By accurately continuously 
+estimating worker REC, the system will enable proactive intervention strategies to prevent overexertion injuries 
+and optimize work-rest schedules. The fusion of kinematic precision, NN adaptability, and physiological validity 
+creates a robust framework for an intelligent system that has the potential to enhance worker safety and well-
+being, supporting the development of predictive algorithms in demanding industrial environments.
+Data availability
+The data will be available from the corresponding author upon request.
+Received: 10 February 2026; Accepted: 27 August 2026
+References
+ 1. Choi, S. D., Yuan, L. & Borchardt, J. G. Musculoskeletal disorders in construction: Practical solutions from the literature. Prof. Saf. 
+61(01), 26–32 (2016).
+Fig. 10. Activity recognition algorithm predictions overlaid on actual signal. The label in the yellow circle 
+shows a misclassified segment (the correct label is 7).
+ 
+
+=== page 16 ===
+Scientific Reports |        (2026) 16:40108 16| https://doi.org/10.1038/s41598-026-69420-7
+www.nature.com/scientificreports
+ 2. Merlino, L. A., Rosecrance, J. C., Anton, D. & Cook, T. M. Symptoms of musculoskeletal disorders among apprentice construction 
+workers. Appl. Occup. Environ. Hyg. 18(1), 57–64 (2003).
+ 3. Ahmad, J., Fanti, V., Caldwell, D. G. & Di Natali, C. Framework for the adoption, evaluation and impact of occupational 
+exoskeletons at different technology readiness levels: A systematic review. Robot. Auton. Syst. 179, 104743 (2024).
+ 4. Govaerts, R. et al. Prevalence and incidence of work-related musculoskeletal disorders in secondary industries of 21st century 
+Europe: A systematic review and meta-analysis. BMC Musculoskelet. Disord. 22(1), 751 (2021).
+ 5. Emegwa, L.O. Determinants of sick leave duration following occupational injuries among workers in the county of Gävleborg, 
+Sweden. Occup. Med. Health Affairs 2(4) (2014).
+ 6. Kowalski-Trakofler, K. M., Steiner, L. J. & Schwerha, D. J. Safety considerations for the aging workforce. Saf. Sci. 43(10), 779–793 
+(2005).
+ 7. Choi, S. D., Borchardt, J. & Proksch, T. Translating academic research on manual lifting tasks observations into construction 
+workplace good practices. J. Saf. Health Environ. Res. 8(1), 3–10 (2012).
+ 8. Wang, X., Dong, X. S., Choi, S. D. & Dement, J. Work-related musculoskeletal disorders among construction workers in the united 
+states from 1992 to 2014. Occup. Environ. Med. 74(5), 374–380 (2017).
+ 9. Gallagher, S. & Schall, M. C. Musculoskeletal disorders as a fatigue failure process: Evidence, implications and research needs. In 
+New Paradigms in Ergonomics 105–119. Routledge (2020).
+ 10. Yazuli, Z. A., Karuppiah, K., Kumar, E., Tamrin, S. B. Md. & Sambasivam, S. Discomfort, fatigue and work-related musculoskeletal 
+disorders associated with prolonged standing among malaysian manufacturing workers: A mini review. Songklanakarin J. Sci. 
+Technol. 41(2) (2019).
+ 11. Cavuoto, L. & Megahed, F. Understanding fatigue and the implications for worker safety. In ASSE Professional Development 
+Conference and Exposition, pages ASSE–16. ASSE (2016).
+ 12. Rosado, A. S., Baptista, J. S. & Guedes, J. C. Workers’ lifestyle, occupational workload and their relation to work fatigue: A short 
+review. Occup. Environ. Safety Health III, 645–659 (2021).
+ 13. Boksem, M. A. S. & Tops, M. Mental fatigue: costs and benefits. Brain Res. Rev. 59(1), 125–139 (2008).
+ 14. Mariani, G., Lambranzi, C., Cartocci, N., Barresi, G., Di Natali, C., De Momi, E. & Ortiz, J. Physiological measures of the mental 
+workload in users of a lower limb Exosuit: A comparison of subjective and objective metrics (2025).
+ 15. Pitzalis, R. F. et al. Evaluating muscle fatigue with non-invasive approaches: A review of methods, metrics and implications. IEEE 
+Trans. Neural Syst. Rehabil. Eng. (2025).
+ 16. Solomon, N. L. & Manea, V. Quantifying energy and fatigue: Classification and assessment of energy and fatigue using subjective, 
+objective, and mixed methods towards health and quality of life. In Quantifying Quality of Life: Incorporating Daily Life into 
+Medicine 79–117. (Springer, 2022).
+ 17. Shahid, A., Wilkinson, K., Marcu, S. & Shapiro, C. M. Fatigue severity scale (FSS). In STOP, THAT and One Hundred Other Sleep 
+Scales 167–168. (Springer, 2011).
+ 18. Tseng, B. Y., Gajewski, B. J. & Kluding, P. M. Reliability, responsiveness, and validity of the visual analog fatigue scale to measure 
+exertion fatigue in people with chronic stroke: A preliminary study. Stroke Res. Treat. 2010(1), 412964 (2010).
+ 19. Smets, E. M. A., Garssen, B., de Bonke, B. & De Haes, J. C. J. M. The multidimensional fatigue inventory (MFI) psychometric 
+qualities of an instrument to assess fatigue. J. Psychosom. Res. 39(3), 315–325 (1995).
+ 20. Mendoza, T. R. et al. The rapid assessment of fatigue severity in cancer patients: Use of the brief fatigue inventory. Cancer 85(5), 
+1186–1196 (1999).
+ 21. Frith, J. & Newton, J. Fatigue impact scale. Occup. Med. 60(2), 159–159 (2010).
+ 22. Williams, N. The Borg rating of perceived exertion (RPE) scale. Occup. Med. 67(5), 404–405 (2017).
+ 23. Hart, S. G. Nasa-task load index (nasa-tlx); 20 years later. In Proceedings of the Human Factors and Ergonomics Society Annual 
+Meeting, vol. 50, 904–908. (Sage Publications, 2006).
+ 24. Maetzler, W., Domingos, J., Srulijes, K., Ferreira, J. J. & Bloem, B. R. Quantitative wearable sensors for objective assessment of 
+Parkinson’s disease. Mov. Disord. 28(12), 1628–1637 (2013).
+ 25. Solomon, N. L. & Manea, V. Quantifying energy and fatigue: Classification and assessment of energy and fatigue using subjective, 
+objective, and mixed methods towards health and quality of life. In Quantifying Quality of Life: Incorporating Daily Life into 
+Medicine 79–117. (Springer, 2022).
+ 26. Luttmann, A., Jäger, M. & Laurig, W. Electromyographical indication of muscular fatigue in occupational field studies. Int. J. Ind. 
+Ergon. 25(6), 645–660 (2000).
+ 27. Qiu, S. et al. Sonomyography analysis on thickness of skeletal muscle during dynamic contraction induced by neuromuscular 
+electrical stimulation: A pilot study. IEEE Trans. Neural Syst. Rehabil. Eng. 25(1), 62–70 (2016).
+ 28. Muthalib, M., Millet, G. Y., Quaresima, V. & Nosaka, K. Reliability of near-infrared spectroscopy for measuring biceps brachii 
+oxygenation during sustained and repeated isometric contractions. J. Biomed. Opt. 15(1), 017008–017008 (2010).
+ 29. Islam, M. A., Kenneth Sundaraj, R., Ahmad, B. & Ahamed, N. U. Mechanomyogram for muscle function assessment: a review. 
+PLoS ONE 8(3), e58902 (2013).
+ 30. Harrison, A. P., Danneskiold-Samsøe, B. & Bartels, E. M. Portable acoustic myography-a realistic noninvasive method for 
+assessment of muscle activity and coordination in human subjects in most home and sports settings. Physiol. Rep. 1(2) (2013).
+ 31. Al-Mulla, M. R., Sepulveda, F. & Colley, M. A review of non-invasive techniques to detect and predict localised muscle fatigue. 
+Sensors 11(4), 3545–3594 (2011).
+ 32. Malcolm, P., Derave, W., Galle, S. & De Clercq, D. A simple exoskeleton that assists plantarflexion can reduce the metabolic cost of 
+human walking. PLoS ONE 8(2), e56137 (2013).
+ 33. Mokaya, F., Nguyen, B., Kuo, C., Jacobson, Q. & Zhang, P. [mars] a real time motion capture and muscle fatigue monitoring tool. 
+In Proceedings of the 10th ACM Conference on Embedded Network Sensor Systems 385–386 (2012).
+ 34. Obianyo, C. et al. The future of wearable health technology: From monitoring to preventive healthcare. World J. Biol. Pharm. 
+Health Sci. 20(1), 36–55 (2024).
+ 35. Kakria, P., Tripathi, N. K. & Kitipawang, P. A real-time health monitoring system for remote cardiac patients using smartphone and 
+wearable sensors. Int. J. Telemed. Appl. 2015(1), 373474 (2015).
+ 36. You, I. et al. A smartphone-based wearable sensors for monitoring real-time physiological data. Comput. Electr. Eng. 65, 376–392 
+(2018).
+ 37. Techera, U., Hallowell, M., Marks, E. & Stambaugh, N. Measuring occupational fatigue: A comprehensive review and comparison 
+of subjective and objective methods. In Construction Research Congress 2016, 2905–2915 (2016).
+ 38. Rahman, Md.  H., Alam, N.  B., Dai, F. & Ryu J. A critical review of methods for physical fatigue assessment for construction 
+workers. In Proceedings of 2024 ASCE International Conference on Computing in Civil Engineering 1–19 (2024).
+ 39. SmartCap. Smartcap fatigue levels: An inside look. Technical report (2015). SmarCap information series.
+ 40. Rajaratnam, S. M. W. & Howard, M. Evaluation of the Smartcap Technology to Monitor Drowsiness in Healthy Volunteers Exposed to 
+Sleep Restriction-Relationship Between the Smartcap Fatigue Algorithm and Frequent Misses on the Osler Test  (Monash University, 
+2011).
+ 41. Dawson, D., Searle, A. K. & Paterson, J. L. Look before you (s) leep: Evaluating the use of fatigue detection technologies within a 
+fatigue risk management system for the road transport industry. Sleep Med. Rev. 18(2), 141–152 (2014).
+ 42. Khitrov, M. Y. et al. PC-PVT: A platform for psychomotor vigilance task testing, analysis, and prediction. Behav. Res. Methods  
+46(1), 140–147 (2014).
+
+=== page 17 ===
+Scientific Reports |        (2026) 16:40108 17| https://doi.org/10.1038/s41598-026-69420-7
+www.nature.com/scientificreports
+ 43. Kazar, G. & Comu, S. Exploring the relations between the physiological factors and the likelihood of accidents on construction 
+sites. Eng. Constr. Archit. Manag. 29(1), 456–475 (2022).
+ 44. Ojha, A., Shakerian, S., Habibnezhad, M. & Jebelli, H. Feasibility verification of multimodal wearable sensing system for holistic 
+health monitoring of construction workers. In Canadian Society of Civil Engineering Annual Conference 283–294. (Springer, 2021).
+ 45. Umer, W., Yantao, Yu., Afari, M. F. A., Anwer, S. & Jamal, A. Towards automated physical fatigue monitoring and prediction among 
+construction workers using physiological signals: An on-site study. Saf. Sci. 166, 106242 (2023).
+ 46. Wexler, A. S., Ding, J. & Binder-Macleod, S. A. A mathematical model that predicts skeletal muscle force. IEEE Trans. Biomed. Eng. 
+44(5), 337–348 (1997).
+ 47. Ding, J., Wexler, A. S. & Binder-Macleod, S. A. A predictive model of fatigue in human skeletal muscles. J. Appl. Physiol.  89(4), 
+1322–1332 (2000).
+ 48. Ding, J., Wexler, A. S. & Binder-Macleod, S. A. Development of a mathematical model that predicts optimal muscle activation 
+patterns by using brief trains. J. Appl. Physiol. 88(3), 917–925 (2000).
+ 49. Ding, J., Wexler, A. S. & Binder-Macleod, S. A. Mathematical models for fatigue minimization during functional electrical 
+stimulation. J. Electromyogr. Kinesiol. 13(6), 575–588 (2003).
+ 50. Akhavian, R. & Behzadan, A. H. Construction equipment activity recognition for simulation input modeling using mobile sensors 
+and machine learning classifiers. Adv. Eng. Inform. 29(4), 867–877 (2015).
+ 51. Golparvar-Fard, M., Heydarian, A. & Niebles, J. C. Vision-based action recognition of earthmoving equipment using spatio-
+temporal features and support vector machine classifiers. Adv. Eng. Inform. 27(4), 652–663 (2013).
+ 52. Lambay, A., Liu, Y., Morgan, P., Ji, Z. A data-driven fatigue prediction using recurrent neural networks. In 2021 3rd International 
+Congress on Human-Computer Interaction, Optimization and Robotic Applications (HORA) 1–6 (IEEE, 2021).
+ 53. Li, X., Zeng, J., Chen, C., Chi, H. & Shen, G. Q. Smart work package learning for decentralized fatigue monitoring through facial 
+images. Comput.-Aided Civil Infrastruct. Eng. 38(6), 799–817 (2023).
+ 54. Karvekar, S., Abdollahi, M. & Rashedi, E. Smartphone-based human fatigue level detection using machine learning approaches. 
+Ergonomics 64(5), 600–612 (2021).
+ 55. Zong, H., Yi, W., Antwi-Afari, M. F. & Yantao, Yu. Fatigue in construction workers: A systematic review of causes, evaluation 
+methods, and interventions. Saf. Sci. 176, 106529 (2024).
+ 56. Herrmann, S. D. et al. 2024 adult compendium of physical activities: A third update of the energy costs of human activities. J. Sport 
+Health Sci. 13(1), 6–12 (2024).
+ 57. Adão, N. R., Martins, S. A., Spengler, C. M. & Rossi, R. M. Fatigue monitoring through wearables: a state-of-the-art review. Front. 
+Physiol. 12, 790292 (2021).
+ 58. Maman, Z. S. et al. A data analytic framework for physical fatigue management using wearable sensors. Expert Syst. Appl.  155, 
+113405 (2020).
+ 59. Covi, E. et al. Adaptive extreme edge computing for wearable devices. Front. Neurosci. 15, 611300 (2021).
+ 60. Enoka, R. M. & Duchateau, J. Translating fatigue to human performance. Med. Sci. Sports Exerc. 48(11), 2228 (2016).
+ 61. Leggieri, S. et al. The smart suit: A novel tool platform for learning and assessment at work 4.0/5.0. Autom. Robot. Commun. Ind. 
+257 (2025).
+ 62. Di Natali, C., Sencandan, P., Leggieri, S., Fanti, V. & Ahmad, J. System for attaching sensors to a user’s body (2024). Italian Patent 
+No. 102024000023799, filed on 24 October 2024.
+ 63. International Organization for Standardization. Uni en iso 20471: High visibility clothing (2013). Standard.
+ 64. Ligorio, G. et al. A wearable magnetometer-free motion capture system: Innovative solutions for real-world applications. IEEE 
+Sens. J. 20(15), 8844–8857 (2020).
+ 65. Sochopoulos, A., Poliero, T., Ahmad, J., Caldwell, D. G. & Di Natali, C. Human activity recognition algorithms for manual material 
+handling activities. Sci. Rep. 15(1), 10954 (2025).
+ 66. Ahmad, J., Leggieri, S., Caldwell, D. G. & Di Natali, C. Real-time human activity recognition on edge devices for industrial 
+applications. IEEE Sens. (2026).
+ 67. Leggieri, S., Fanti, V., Caldwell, D. G. & Di Natali, C. Online ergonomic evaluation in realistic manual material handling task: Proof 
+of concept. Bioengineering 11(1), 14 (2023).
+ 68. Heckl, E. & Pecher, I. WIR–women in rail: Good practices and implementation guide. Technical report, Community of European 
+Railway and Infrastructure Companies (CER) and European Transport Workers’ Federation (ETF), Brussels, Belgium (2010). 
+Jointly developed by CER and ETF.
+ 69. Jaén-Vargas, M. et al. Effects of sliding window variation in the performance of acceleration-based human activity recognition 
+using deep learning models. PeerJ Comput. Sci. 8, e1052 (2022).
+ 70. Rosati, S., Balestra, G. & Knaflitz, M. Comparison of different sets of features for human activity recognition by wearable sensors. 
+Sensors 18(12), 4189 (2018).
+ 71. Frazier, P. I. A tutorial on Bayesian optimization (2018) arXiv:1807.02811
+ 72. International Organization for Standardization. Iso 11228: Ergonomics—manual handling, (2003). Parts 1–3, Standard.
+ 73. International Organization for Standardization. Iso 11226: Ergonomics—evaluation of static working postures (2000). Standard.
+ 74. Colombini, D., Delleman, N., Fallentin, N., Kilbom, A. & Grieco, A. Exposure assessment of upper limb repetitive movements: A 
+consensus document. Int. Encycl. Ergon. Hum. Factors 3, 55–71 (2006).
+ 75. Nederlands Normalisatie-instituut. Npr 2739: Ergonomische richtlijnen voor het handmatig hanteren van lasten (19950. Dutch 
+Practice Guideline, Standard.
+ 76. Rose, L. M., Patrick Neumann, W., Hägg, G. M. & Kenttä, G. Fatigue and recovery during and after static loading. Ergonomics 
+57(11), 1696–1710 (2014).
+ 77. Bingham, S. A., Goldberg, G. R., Coward, W. A., Prentice, A. M. & Cummings, J. H. The effect of exercise and improved physical 
+fitness on basal metabolic rate. Br. J. Nutr.  61(2), 155–173 (1989).
+ 78. Frey-Law, L. A., Schaffer, M. & Urban III, F. K. Muscle fatigue modelling: Solving for fatigue and recovery parameter values using 
+fewer maximum effort assessments. Int. J. Ind. Ergon. 82, 103104 (2021).
+ 79. Looft, J. M., Herkert, N. & Frey-Law, L. Modification of a three-compartment muscle fatigue model to predict peak torque decline 
+during intermittent tasks. J. Biomech. 77, 16–25 (2018).
+ 80. Moore, A. E. Effect of cycle time and duty cycle on muscle activity during a repetitive manual task. In Proceedings of the Human 
+Factors and Ergonomics Society Annual Meeting, vol. 44, 5–461. (SAGE Publications, 2000).
+ 81. Iridiastadi, H. & Nussbaum, M. A. Muscular fatigue and endurance during intermittent static efforts: Effects of contraction level, 
+duty cycle, and cycle time. Hum. Factors 48(4), 710–720 (2006).
+ 82. Bangaru, S. S., Wang, C., Muley, S. & Aghazadeh, F.. Biomechanical analysis of manual material handling tasks using IMU sensors 
+(2019).
+ 83. Tian, Y., Li, H., Cui, H. & Chen, J. Construction motion data library: An integrated motion dataset for on-site activity recognition. 
+Sci. data 9(1), 726 (2022).
+ 84. Gong, Y., Yang, K., Seo, J. O. & Lee, J. G. Wearable acceleration-based action recognition for long-term and continuous activity 
+analysis in construction site. J. Build. Eng. 52, 104448 (2022).
+ 85. Mäkela, S.-M. et al. Introducing vtt-coniot: A realistic dataset for activity recognition of construction workers using imu devices. 
+Sustainability 14(1), 220 (2021).
+
+=== page 18 ===
+Scientific Reports |        (2026) 16:40108 18| https://doi.org/10.1038/s41598-026-69420-7
+www.nature.com/scientificreports
+ 86. Altheimer, J. & Schneider, J. Smart-watch-based construction worker activity recognition with hand-held power tools. Autom. 
+Constr. 167, 105684 (2024).
+ 87. Mekruksavanich, S. & Jitpattanakul, A. Automatic recognition of construction worker activities using deep learning approaches 
+and wearable inertial sensors. Intell. Autom. Soft Comput. 36(2) (2023).
+ 88. Irfan, S., Anjum, N., Masood, N., Khattak, A. S. & Ramzan, N. A novel hybrid deep learning model for human activity recognition 
+based on transitional activities. Sensors 21(24), 8227 (2021).
+ 89. Li, J.-H. et al. Segmentation and recognition of basic and transitional activities for continuous physical human activity. IEEE access 
+7, 42565–42576 (2019).
+ 90. Ramos, G. et al. Fatigue evaluation through machine learning and a global fatigue descriptor. J. Healthcare Eng. 2020(1), 6484129 
+(2020).
+ 91. Wang, Y., Dang, R., Bingliang, H. & Wang, Q. Deep learning-based fatigue monitoring in natural environments: Multi-level fatigue 
+state classification. Bioengineering 12(12), 1374 (2025).
+ 92. Liu, G., Dobbins, C., D’Souza, M. & Phuong, N. A machine learning approach for detecting fatigue during repetitive physical tasks. 
+Pers. Ubiquit. Comput. 27(6), 2103–2120 (2023).
+ 93. Sochopoulos, A., Poliero, T., Caldwell, D., Ortiz, J. & Di  Natali, C. Human-in-the-loop optimization of active back-support 
+exoskeleton assistance via lumbosacral joint torque estimation. In 2023 IEEE/RSJ International Conference on Intelligent Robots 
+and Systems (IROS), 6090–6096. (IEEE, 2023).
+Author contributions
+Conceptualization: J.A and C.D.N.; Methodology: J.A, S.L and C.D.N.; Software: J.A, and C.D.N.; Formal anal -
+ysis: J.A, and C.D.N.; Investigation: J.A, S.L, and C.D.N.; Data curation: J.A, S.L, and C.D.N.; Writing-original 
+draft preparation: J.A, and C.D.N.; Writing-review and editing: J.A, S.L, D.G.C, and C.D.N.; Visualization: J.A, 
+and C.D.N.; Supervision: D.G.C and C.D.N.; Project administration: C.D.N.; Funding acquisition: C.D.N.
+Funding
+This research was funded by the BEEYONDERS project funded by the European Union’s Horizon Europe re -
+search and innovation program under grant agreement N∘ 101058548.
+Declarations
+Competing interests
+Christian Di Natali is an Editorial Board member at Scientific Reports but was not involved in the handling or 
+decision-making of their own submission. The other authors declare no competing interests.
+Additional information
+Correspondence and requests for materials should be addressed to C.D.N.
+Reprints and permissions information is available at www.nature.com/reprints.
+Publisher's note Springer Nature remains neutral with regard to jurisdictional claims in published maps and 
+institutional affiliations.
+Open Access  This article is licensed under a Creative Commons Attribution-NonCommercial-NoDerivatives 
+4.0 International License, which permits any non-commercial use, sharing, distribution and reproduction in 
+any medium or format, as long as you give appropriate credit to the original author(s) and the source, provide 
+a link to the Creative Commons licence, and indicate if you modified the licensed material. You do not have 
+permission under this licence to share adapted material derived from this article or parts of it. The images or 
+other third party material in this article are included in the article’s Creative Commons licence, unless indicated 
+otherwise in a credit line to the material. If material is not included in the article’s Creative Commons licence 
+and your intended use is not permitted by statutory regulation or exceeds the permitted use, you will need to 
+obtain permission directly from the copyright holder. To view a copy of this licence, visit  h t t p : / / c r e a t i v e c o m m o 
+n s . o r g / l i c e n s e s / b y - n c - n d / 4 . 0 /     .  
+© The Author(s) 2026 

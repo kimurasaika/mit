@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1216">
+<title>SafeFlow · My band</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0f1216;--panel:#171b21;--panel2:#1d222a;--line:#2a313a;--text:#e8ebef;--muted:#8d97a3;
+  --ok:#3ccf7a;--caution:#f2c230;--warning:#ff8c2e;--danger:#ff5252;--off:#6b7480;
+  --ok-bg:#16301f;--caution-bg:#33290b;--warning-bg:#382210;--danger-bg:#3d1616;--off-bg:#22272e}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font:15px/1.4 Inter,"Noto Sans Thai",system-ui,sans-serif;
+  display:flex;flex-direction:column;max-width:480px;margin:0 auto;padding:env(safe-area-inset-top) 0 0}
+.r-ok{--c:var(--ok);--cb:var(--ok-bg)}.r-caution{--c:var(--caution);--cb:var(--caution-bg)}
+.r-warning{--c:var(--warning);--cb:var(--warning-bg)}.r-danger{--c:var(--danger);--cb:var(--danger-bg)}.r-off{--c:var(--off);--cb:var(--off-bg)}
+.top{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;color:var(--muted);font-size:13px}
+.top b{color:var(--text);font-size:15px}
+.conn{display:flex;align-items:center;gap:6px}.conn i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+main{flex:1;display:flex;flex-direction:column;gap:14px;padding:4px 16px 16px;overflow:auto}
+/* body temp circle */
+.ring{align-self:center;width:210px;height:210px;border-radius:50%;display:grid;place-items:center;text-align:center;
+  background:radial-gradient(circle,var(--cb) 58%,transparent 59%),conic-gradient(var(--c) calc(var(--p)*1%),var(--line) 0);
+  margin-top:6px;transition:background .4s}
+.ring.pulse{animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 14px var(--danger-bg)}}
+.ring span{font-size:13px;color:var(--muted)}
+.ring b{display:block;font-size:54px;font-weight:800;line-height:1.05;color:var(--c)}
+.ring small{font-size:12px;color:var(--muted)}
+/* heart / env / hr */
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 8px;text-align:center}
+.tile span{display:block;font-size:12px;color:var(--muted)}
+.tile b{display:block;font-size:24px;font-weight:700;margin-top:2px}
+.tile small{font-size:11px;color:var(--muted)}
+.tile.hot b{color:var(--c)}
+/* status + message boxes */
+.box{border-radius:16px;padding:14px 16px;background:var(--cb);border:1px solid var(--c)}
+.box h2{font-size:20px;color:var(--c);display:flex;align-items:center;gap:8px}
+.box p{margin-top:4px;color:var(--text);font-size:15px}
+.box .why{margin-top:6px;font-size:12px;color:var(--muted)}
+.msg{border-radius:16px;padding:12px 16px;background:var(--panel);border:1px solid var(--line)}
+.msg ul{padding:0}
+.msg h3{font-size:13px;color:var(--muted);font-weight:600;margin-bottom:6px}
+.msg li{list-style:none;display:flex;gap:8px;align-items:baseline;padding:4px 0;border-top:1px solid var(--line);font-size:14px}
+.msg li:first-child{border-top:0}
+.msg li i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--c)}
+.msg li time{margin-left:auto;color:var(--muted);font-size:12px;flex:none}
+.sos{display:flex;gap:8px}
+.sos button{flex:1;font:inherit;font-weight:700;border-radius:14px;padding:14px;border:0;cursor:pointer}
+.sos .help{background:var(--danger);color:#fff}.sos .rest{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+/* feature bar */
+nav{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line);position:sticky;bottom:0}
+nav span{flex:none;display:flex;align-items:center;gap:5px;font-size:12px;padding:6px 10px;border-radius:99px;background:var(--cb);color:var(--c);border:1px solid transparent}
+nav span i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+.note{font-size:11px;color:var(--muted);text-align:center}
+.pick{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;gap:10px;padding:30px 20px;max-width:480px;margin:0 auto}
+@media (max-height:860px){.ring{width:160px;height:160px;margin-top:0}.ring b{font-size:42px}main{gap:10px}.tile b{font-size:21px}}
+.pick button{font:inherit;padding:14px;border-radius:12px;background:var(--panel);color:var(--text);border:1px solid var(--line);text-align:left}
+</style>
+</head>
+<body>
+<div class="top"><div><b id="name">—</b><div class="mono" id="dev"></div></div>
+  <div class="conn" id="conn"><i></i><span id="connTxt"></span></div></div>
+
+<main>
+  <div class="ring r-off" id="ring" style="--p:0"><div><span>Body temp</span><b id="core">—</b><small>°C (est.) · skin <span id="skin">—</span></small></div></div>
+
+  <div class="trio">
+    <div class="tile" id="tHr"><span>❤ Heart</span><b id="hr">—</b><small>bpm</small></div>
+    <div class="tile" id="tEnv"><span>🌡 Env</span><b id="env">—</b><small id="envSub">°C</small></div>
+    <div class="tile" id="tWork"><span>⏱ Work</span><b id="work">—</b><small id="workSub">hours</small></div>
+  </div>
+
+  <div class="box r-off" id="status"><h2 id="stTitle">Connecting…</h2><p id="stText"></p><div class="why" id="stWhy"></div></div>
+
+  <div class="msg"><h3>Latest alerts</h3><ul id="feed"></ul></div>
+
+  <div class="sos"><button class="rest" id="restBtn">☕ Request break</button><button class="help" id="helpBtn">🆘 Get help</button></div>
+  <div class="note">Body temperature is an estimate. Not a medical device. No location is collected.</div>
+</main>
+
+<nav id="features"></nav>
+
+<div class="pick" id="pick"><h2>Choose your band</h2></div>
+
+<script>
+const DEVS = ["arm-01","arm-02","arm-03","arm-04","arm-05","arm-06","arm-07","arm-08"];   // simulator bands; tag ids only (no names: data governance / worker privacy)
+const q = new URLSearchParams(location.search);
+const DEV = q.get("dev"), MQTT = q.get("mqtt");
+const $ = id => document.getElementById(id);
+const fmt = (v,d=1) => v==null ? "—" : Number(v).toFixed(d);
+const now = () => Date.now();
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+if (!DEV){
+  $("pick").style.display = "flex";
+  $("pick").insertAdjacentHTML("beforeend", DEVS.map(d => `<button onclick="q.set('dev','${d}');location.search=q">${d}</button>`).join(""));
+}
+
+// ---------- state from API v1 ----------
+const S = {t:null, online:false, lastSeen:0, fallUntil:0, shiftStart:null, workMs:0, lastTs:null, feed:[], sensors:{}};
+const TH = {ok:"Safe", caution:"Caution", warning:"Warning", danger:"Danger", off:"No signal"};
+const ADVICE = {
+  ok:"Keep working. Drink water every 15–20 min.",
+  caution:"Drink a cup of water and find shade when you can.",
+  warning:"Take a break in the shade and drink water for 10–15 min.",
+  danger:"STOP WORK NOW. Go to the cooling area and tell your supervisor.",
+  off:"Check the band is on tight and you are near the hub."};
+const WHY = {core:"high body temp", psi:"heat strain", hr:"fast heart rate", wbgt:"heat over limit", hi:"high heat index", skin:"hot skin", fall:"fall detected"};
+const STATE = {worn:"warming up", resting:"on break", removed:"band off"};
+let siteEnv = null;   // type "env" from the site robot (safedor/v1/site/env)
+
+function push(risk, text){ S.feed.unshift({risk, text, ts:now()}); S.feed.length = Math.min(S.feed.length, 5); }
+
+function ingest(m){
+  if (m?.v === 1 && m.type === "env"){ siteEnv = {...m, at:now()}; render(); return; }
+  if (!m || m.v !== 1 || m.dev !== DEV) return;
+  S.lastSeen = now(); S.online = true;
+  if (m.type === "telemetry"){
+    S.shiftStart ??= m.tsync ? m.ts : now();   // tsync:false -> ts is uptime ms, not a clock
+    if (S.lastTs && S.t && S.t.state === "working") S.workMs += Math.min(now() - S.lastTs, 60000);
+    S.lastTs = now();
+    if (m.state === "removed" && S.t?.state !== "removed") push("warning","Band taken off the arm");
+    S.t = m; if (m.sensors) S.sensors = m.sensors;
+  } else if (m.type === "event"){
+    if (m.ev === "fall"){ S.fallUntil = now()+5*60*1000; push("danger","Fall detected — supervisor notified"); navigator.vibrate?.([400,200,400]); }
+    else if (m.ev === "risk_change") push(m.risk, `Status ${TH[m.prev]||m.prev} → ${TH[m.risk]||m.risk}`);
+    else if (m.ev === "rest_start") push("ok","Break started");
+    else if (m.ev === "removed" && S.t?.state !== "removed") push("warning","Band taken off the arm");
+    else if (m.ev === "worn") push("ok","Band put on");
+    else if (m.ev === "rest_end") push("ok","Break over, back to work");
+    else if (m.ev === "boot") push("ok","Band started");
+    else if (m.ev === "vibrate"){ push(m.detail==="danger"?"danger":"warning","Supervisor says: stop work"); navigator.vibrate?.([600,200,600]); }
+  } else if (m.type === "status"){
+    const was = S.online; S.online = m.online !== false;
+    if (m.sensors) S.sensors = m.sensors;
+    if (was && !S.online) push("warning","Band offline");
+  }
+  render();
+}
+
+function risk(){
+  if (!S.online || !S.t) return "off";
+  if (S.fallUntil > now()) return "danger";
+  return S.t.risk || "ok";
+}
+const hm = ms => { const m = Math.floor(ms/60000); return `${Math.floor(m/60)}:${String(m%60).padStart(2,"0")}`; };
+
+function render(){
+  if (!DEV) return;
+  const t = S.t || {}, r = risk();
+  $("name").textContent = DEV;
+  $("dev").textContent = "SafeFlow band";
+  $("conn").className = "conn r-" + (S.online ? "ok" : "off");
+  $("connTxt").textContent = S.online ? (MQTT ? "Online" : "Demo") : "Offline";
+
+  const ring = $("ring");
+  ring.className = `ring r-${r} ${r==="danger"?"pulse":""}`;
+  ring.style.setProperty("--p", t.core==null ? 0 : Math.max(0, Math.min(100, (t.core-36)/(39-36)*100)));
+  $("core").textContent = fmt(t.core);
+  $("skin").textContent = t.skin==null ? "—" : fmt(t.skin) + "°";
+
+  $("hr").textContent = t.hr_ok ? fmt(t.hr,0) : "—";
+  $("tHr").className = "tile r-" + (t.why?.includes("hr") ? "warning" : "ok") + (t.why?.includes("hr") ? " hot" : "");
+  const se = siteEnv && now()-siteEnv.at < 120000 ? siteEnv : null;   // band has no heat sensors -> use site weather
+  const E = t.wbgt_src === "none" && se ? {...se, wbgt_lim:t.wbgt_lim} : t;
+  const wc = E.wbgt==null || E.wbgt_lim==null ? "off" : E.wbgt>=E.wbgt_lim ? "danger" : E.wbgt>=E.wbgt_lim-2 ? "warning" : "ok";
+  $("env").textContent = E.amb==null ? "—" : fmt(E.amb,0) + "°";
+  $("envSub").textContent = `WBGT ${fmt(E.wbgt)} / ${E.wbgt_lim??"—"} · ${fmt(E.rh,0)}%` + (E===t ? "" : " · site");
+  $("tEnv").className = `tile r-${wc} ${wc!=="ok"?"hot":""}`;
+  $("work").textContent = hm(S.workMs);
+  $("workSub").textContent = S.shiftStart ? `shift from ${new Date(S.shiftStart).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}` : "hours";
+
+  const why = S.fallUntil>now() ? ["fall"] : (t.why||[]);
+  $("status").className = "box r-" + r;
+  $("stTitle").textContent = (r==="ok"?"✓ ":r==="off"?"":"⚠ ") + TH[r] + (r!=="off" && STATE[t.state] ? " · " + STATE[t.state] : "");
+  $("stText").textContent = r!=="off" && t.state==="removed" ? "Put the band back on your arm so it can measure." : ADVICE[r];
+  $("stWhy").textContent = why.length ? "Why: " + why.map(y=>WHY[y]||y).join(", ") : "";
+
+  $("feed").innerHTML = S.feed.length ? S.feed.map(f => `<li class="r-${f.risk}"><i></i>${esc(f.text)}<time>${new Date(f.ts).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}</time></li>`).join("")
+    : `<li class="r-ok"><i></i>No alerts</li>`;
+
+  // features that are active on this band right now
+  const s = S.sensors, on = S.online && t.state !== "removed";
+  const F = [
+    ["Fall detection", on && s.imu],
+    ["Heart rate", on && s.ppg && t.hr_ok],
+    ["Body temp", on && t.core!=null],
+    ["Heat (WBGT)", on && (t.wbgt_src && t.wbgt_src !== "none" || !!se)],
+    ["Activity", on && s.imu],
+    ["Cooling", t.cooling],
+    ["Time sync", t.tsync],
+  ];
+  $("features").innerHTML = F.map(([n,a]) => `<span class="r-${a?"ok":"off"}"><i></i>${n}${a?"":" · off"}</span>`).join("");
+}
+
+// ---------- worker -> hub requests (event on the band's own topic) ----------
+let send = () => {};
+$("helpBtn").onclick = () => { send({type:"event", ev:"help_request"}); push("danger","Help request sent"); render(); };
+$("restBtn").onclick = () => { send({type:"event", ev:"rest_request"}); push("caution","Break request sent"); render(); };
+
+// ---------- data source: live MQTT (?mqtt=ws://hub:9001) or built-in simulator ----------
+if (DEV && MQTT){
+  const s = document.createElement("script"); s.src = "https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js";
+  const fail = txt => { $("stTitle").textContent = txt; $("stText").textContent = MQTT; };
+  s.onerror = () => fail("Could not load MQTT library (needs internet)");
+  s.onload = () => {
+    const c = mqtt.connect(MQTT);
+    c.on("connect", () => c.subscribe([`safedor/v1/${DEV}/#`, "safedor/v1/site/env"]));
+    c.on("error", e => fail("Cannot reach hub: " + e.message));
+    c.on("message", (_, b) => { try { ingest(JSON.parse(b)); } catch {} });
+    send = m => c.publish(`safedor/v1/${DEV}/event`, JSON.stringify({v:1, dev:DEV, ts:now(), src:"phone", ...m}));
+  };
+  document.head.appendChild(s);
+} else if (DEV){
+  // one-band simulator emitting API v1 messages (same shape as the owner dashboard's)
+  const i = Math.max(0, DEVS.indexOf(DEV));
+  const work = ["moderate","heavy","light"][i%3], lim = {light:34, moderate:32, heavy:30}[work];
+  let core = 37.0+i*0.12, state = "working", cur = "ok", bat = 4.15-i*0.04, cooling = false, seq = 0;
+  const emit = m => ingest({v:1, dev:DEV, seq:++seq, ts:now(), tsync:true, ...m});
+  send = m => { if (m.ev === "rest_request"){ state = "resting"; setTimeout(()=>emit({type:"event", ev:"rest_start"}), 500); } };
+  function tick(){
+    const amb = 31+Math.random()*.6, rh = 62+Math.random()*3, globe = 38+Math.random();
+    const working = state === "working";
+    core += (working ? {light:.004, moderate:.009, heavy:.015}[work] : -.02) - (cooling?.03:0) - (core-37)*.004 + (Math.random()-.5)*.01;
+    core = Math.max(36.6, Math.min(39.4, core));
+    if (state === "resting" && core < 37.3 && Math.random() < .1){ state = "working"; emit({type:"event", ev:"rest_end"}); }
+    const hr = working ? 95+(core-37)*40+{light:0,moderate:10,heavy:22}[work]+Math.random()*6 : 78+Math.random()*5;
+    const psi = Math.max(0, Math.min(10, 5*(core-37)/2.5 + 5*(hr-70)/110));
+    const wbgt = .7*(amb-4+rh*.05)+.2*globe+.1*amb, why = []; let r = 0;
+    const up = (l,y) => { r = Math.max(r,l); why.includes(y) || why.push(y); };
+    if (core>=38.5) up(3,"core"); else if (core>=38) up(2,"core"); else if (core>=37.6) up(1,"core");
+    if (psi>=7) up(3,"psi"); else if (psi>=5) up(2,"psi");
+    if (hr>165) up(2,"hr");
+    if (wbgt>=lim) up(2,"wbgt"); else if (wbgt>=lim-1.5) up(1,"wbgt");
+    const risk = ["ok","caution","warning","danger"][r];
+    if (risk !== cur){ emit({type:"event", ev:"risk_change", risk, prev:cur}); cur = risk; }
+    bat -= .0004;
+    emit({type:"telemetry", role:"armband", hr:+hr.toFixed(1), hr_q:.93, hr_ok:true, skin:+(34.5+(core-37)*.8).toFixed(2),
+      core:+core.toFixed(2), psi:+psi.toFixed(1), act_lvl: working ? work : "rest", amb:+amb.toFixed(2), rh:+rh.toFixed(1),
+      globe:+globe.toFixed(2), wbgt:+wbgt.toFixed(1), wbgt_src:"local", wbgt_lim:lim, risk, why: risk==="ok"?[]:why, state, cooling,
+      bat_v:+bat.toFixed(2), sensors:{ppg:true, skin:true, imu:true, amb:true, globe:true}});
+  }
+  // shift started 2 h 15 min ago (demo)
+  S.shiftStart = now() - 135*60000; S.workMs = 118*60000;
+  tick(); setInterval(tick, 2000);
+  if (q.has("demo")) setTimeout(() => emit({type:"event", ev:"fall"}), 8000);
+}
+
+// offline after 15 s without data
+setInterval(() => { if (S.online && S.lastSeen && now()-S.lastSeen > 15000){ S.online = false; push("warning","No data for 15 s"); } render(); }, 1000);
+</script>
+</body>
+</html>
