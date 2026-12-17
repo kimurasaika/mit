@@ -96,6 +96,8 @@ Same band in demo mode (no PPG, no skin sensor; `fever` scenario; a fall countdo
 | `fall_st` | Fall flow state: `none`, `check` (fall candidate, waiting to see if the worker moves), `countdown` (beeping + vibrating, button cancels), `help` (help alert raised, repeating alarm). Always present. Added 2026-12-16. |
 | `fall_left_s` | Seconds left in `check` or `countdown`; `null` in `none` and `help`. |
 
+BLE beacon (kit band `armband_kit`, experiment, added 2026-12-17): non-connectable BLE advertising every 100 ms, name `SF-<dev>`, manufacturer data `FF FF 53 46 01 <tx dBm int8>` (company 0xFFFF, "SF", version 1). It carries no sensor data; a scanner uses only its RSSI for distance (`hub/tools/ble_range.py`).
+
 Privacy rule: the raw PPG and raw IMU sample streams never leave the device in normal mode; from the IMU only `act`, `act_lvl`, the 2 s mean `acc` and the labels `task`, `pose`, `tilt`, `work_task` are sent. The one exception is the `imu_rec` command (tuning only): it writes the raw IMU samples as USB Serial log lines, never to MQTT, and stops by itself. No location. No productivity score.
 
 ## Robot telemetry (every 2000 ms)

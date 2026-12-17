@@ -17,6 +17,7 @@ hub/
   tools/export_csv.py   SQLite -> CSV
   tools/band_calibrate.py  guided band calibration (stand / sit / lie, rest_hr, shade / sun) via the hub or USB
   tools/imu_record.py      labelled raw IMU recording over USB (cmd imu_rec) to tune the hammer / carry rules
+  tools/ble_range.py       laptop as a ranging pole: distance to SF-* bands from BLE RSSI (experiment)
   requirements.txt    only for --mqtt / --serial / the MQTT tools
   run-sim.ps1         build the simulator if needed + start the hub in sim mode + open the dashboard
 ```
@@ -371,6 +372,18 @@ and stores them (events table; `pose` / `tilt` / `calib` stay in `raw`). Guided 
 `python tools\band_calibrate.py` (hub mode: POST `/api/cmd`, events + telemetry from `/api/stream`; `--dev arm-01`
 when several armbands, `--serial COM8` without the hub, `--steps stand,sit,lie,shade,sun,rest_hr`, `--show`,
 `--clear`, `--check-only`, `--band-wizard`; see `--help`).
+
+**BLE distance (experiment, 2026-12-17).** The kit band (`armband_kit`, `BLE_BEACON=1`) also advertises
+`SF-<dev>` over BLE every 100 ms (non-connectable; `firmware/src/drivers/ble_beacon.h`). `python
+tools\ble_range.py` (hub venv, needs `bleak`) scans with the laptop's Bluetooth and turns the median RSSI of
+the last 5 s into metres (`d = 10^((A - rssi) / (10 n))`), with zones NEAR < 1 m, MID 1-3 m, FAR. Calibrate
+in the room: `--calibrate 1.0` (band 1.0 m away, 15 s) sets `A`, a second distance (`--calibrate 3.0`) fits
+`n`; stored in `data\ble_cal.json`. `--truth 2.0` measures the error at a known distance. Not UWB: signal
+strength only, so the body, the band's side and walls move it by a factor 2-3; Windows reports only ~1
+advertisement per second per device, so a reading settles in a few seconds. `--web` also serves one big number
+(distance, zone colour) at `http://127.0.0.1:8099/`, readable across the room (`--bind 0.0.0.0` to open it
+on a phone on the same network); a running page picks up a `--calibrate` done in another window. The hub
+does not use it yet.
 
 **Work task and raw IMU recording.** Armband telemetry may carry `work_task` (`hammer` / `carry` / null, ALGORITHMS.md section 18); the hub stores it in `raw` like `pose`. To tune those rules, `python tools\imu_record.py --serial COM8 --plan still:20,walk:40,carry:40,hammer:60` records labelled samples straight from the band (stop `hub.py --serial` first: the tool needs the port). If a band records while the hub reads its port, the hub counts the `# imu` / `# wt` lines (`counts.imu_rec`) and does not keep them as the device's log lines.
 

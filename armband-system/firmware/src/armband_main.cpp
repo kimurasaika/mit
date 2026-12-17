@@ -12,6 +12,7 @@
 #include "armband_app.h"
 #include "config.h"
 #include "drivers/actuators.h"
+#include "drivers/ble_beacon.h"
 #include "drivers/board.h"
 #include "drivers/button_gpio.h"
 #include "drivers/buzzer_ledc.h"
@@ -109,6 +110,7 @@ void setup() {
   g_power.begin();
   g_net.begin(g_devId, true, &g_clock);
   drv::printBanner("armband", g_devId, g_net.enabled());
+  drv::bleBeaconBegin(g_devId);  // BLE_BEACON=1 (kit band): RSSI distance to a laptop, ble_beacon.h
 
   hal::ArmbandHal hal;
   hal.clock = &g_clock;
