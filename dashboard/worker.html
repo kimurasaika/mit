@@ -56,6 +56,14 @@ nav{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:10px 12px
 nav span{flex:none;display:flex;align-items:center;gap:5px;font-size:12px;padding:6px 10px;border-radius:99px;background:var(--cb);color:var(--c);border:1px solid transparent}
 nav span i{width:7px;height:7px;border-radius:50%;background:var(--c)}
 .note{font-size:11px;color:var(--muted);text-align:center}
+.fall{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;background:#7f1414;color:#fff;max-width:480px;margin:0 auto;animation:flash 1s infinite}
+@keyframes flash{50%{background:#b31b1b}}
+.fall h1{font-size:30px}.fall p{font-size:16px;opacity:.9}
+.fall .count{width:150px;height:150px;border-radius:50%;display:grid;place-items:center;font-size:64px;font-weight:800;
+  background:radial-gradient(circle,#7f1414 60%,transparent 61%),conic-gradient(#fff calc(var(--p)*1%),rgba(255,255,255,.2) 0)}
+.fall button{width:100%;font:inherit;font-size:20px;font-weight:800;padding:18px;border-radius:16px;border:0;cursor:pointer}
+.fall .ok{background:#fff;color:#7f1414}.fall .help{background:transparent;color:#fff;border:2px solid #fff}
+.demo{font-size:12px;color:var(--muted);background:none;border:1px dashed var(--line);border-radius:10px;padding:8px;cursor:pointer}
 .pick{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;gap:10px;padding:30px 20px;max-width:480px;margin:0 auto}
 @media (max-height:860px){.ring{width:160px;height:160px;margin-top:0}.ring b{font-size:42px}main{gap:10px}.tile b{font-size:21px}}
 .pick button{font:inherit;padding:14px;border-radius:12px;background:var(--panel);color:var(--text);border:1px solid var(--line);text-align:left}
@@ -79,11 +87,19 @@ nav span i{width:7px;height:7px;border-radius:50%;background:var(--c)}
   <div class="msg"><h3>Latest alerts</h3><ul id="feed"></ul></div>
 
   <div class="sos"><button class="rest" id="restBtn">☕ Request break</button><button class="help" id="helpBtn">🆘 Get help</button></div>
+  <button class="demo" id="demoFall" hidden>Demo: simulate a fall</button>
   <div class="note">Body temperature is an estimate. Not a medical device. No location is collected.</div>
 </main>
 
 <nav id="features"></nav>
 
+<div class="fall" id="fall" role="alertdialog" aria-live="assertive">
+  <h1>⚠ Fall detected</h1>
+  <p>Are you OK? If you do not answer, your supervisor will be called.</p>
+  <div class="count" id="fallCount" style="--p:100">15</div>
+  <button class="ok" id="fallOk">I'm OK — stop alarm</button>
+  <button class="help" id="fallHelp">I need help</button>
+</div>
 <div class="pick" id="pick"><h2>Choose your band</h2></div>
 
 <script>
@@ -117,7 +133,7 @@ function push(risk, text){ S.feed.unshift({risk, text, ts:now()}); S.feed.length
 
 function ingest(m){
   if (m?.v === 1 && m.type === "env"){ siteEnv = {...m, at:now()}; render(); return; }
-  if (!m || m.v !== 1 || m.dev !== DEV) return;
+  if (!m || m.v !== 1 || m.dev !== DEV || m.src === "phone") return;   // ignore our own published events
   S.lastSeen = now(); S.online = true;
   if (m.type === "telemetry"){
     S.shiftStart ??= m.tsync ? m.ts : now();   // tsync:false -> ts is uptime ms, not a clock
@@ -126,7 +142,7 @@ function ingest(m){
     if (m.state === "removed" && S.t?.state !== "removed") push("warning","Band taken off the arm");
     S.t = m; if (m.sensors) S.sensors = m.sensors;
   } else if (m.type === "event"){
-    if (m.ev === "fall"){ S.fallUntil = now()+5*60*1000; push("danger","Fall detected — supervisor notified"); navigator.vibrate?.([400,200,400]); }
+    if (m.ev === "fall"){ S.fallUntil = now()+5*60*1000; startFallCheck(); }
     else if (m.ev === "risk_change") push(m.risk, `Status ${TH[m.prev]||m.prev} → ${TH[m.risk]||m.risk}`);
     else if (m.ev === "rest_start") push("ok","Break started");
     else if (m.ev === "removed" && S.t?.state !== "removed") push("warning","Band taken off the arm");
@@ -199,6 +215,46 @@ function render(){
 
 // ---------- worker -> hub requests (event on the band's own topic) ----------
 let send = () => {};
+
+// ---------- fall check: 15 s to cancel a false alarm (PROPOSED events fall_cancel / fall_confirm, not in API v1) ----------
+const FALL_S = 15;
+let fallTimer = null, beep = null;
+function alarm(on){
+  if (on){
+    navigator.vibrate?.([700,300,700,300,700,300,700,300,700,300]);
+    try {
+      const ac = new (window.AudioContext || window.webkitAudioContext)(), o = ac.createOscillator(), g = ac.createGain();
+      o.type = "square"; o.frequency.value = 880; g.gain.value = 0; o.connect(g).connect(ac.destination); o.start();
+      let t = 0; beep = {ac, iv:setInterval(() => { g.gain.value = (t++ % 2) ? 0 : .15; }, 300)};
+    } catch {}
+  } else {
+    navigator.vibrate?.(0);
+    if (beep){ clearInterval(beep.iv); beep.ac.close(); beep = null; }
+  }
+}
+function startFallCheck(){
+  if (fallTimer) return;
+  let left = FALL_S;
+  $("fall").style.display = "flex"; $("fallCount").textContent = left; $("fallCount").style.setProperty("--p", 100);
+  alarm(true);
+  fallTimer = setInterval(() => {
+    left--; $("fallCount").textContent = left; $("fallCount").style.setProperty("--p", left/FALL_S*100);
+    if (left <= 0) endFallCheck("timeout");
+  }, 1000);
+}
+function endFallCheck(how){
+  clearInterval(fallTimer); fallTimer = null; alarm(false); $("fall").style.display = "none";
+  if (how === "ok"){
+    S.fallUntil = 0; send({type:"event", ev:"fall_cancel", detail:"worker confirmed OK"});
+    push("ok","Fall alarm cancelled — you are OK");
+  } else {
+    send({type:"event", ev:"fall_confirm", detail: how === "help" ? "worker asked for help" : `no answer in ${FALL_S} s`});
+    push("danger", how === "help" ? "Fall confirmed — supervisor called" : `No answer in ${FALL_S} s — supervisor called`);
+  }
+  render();
+}
+$("fallOk").onclick = () => endFallCheck("ok");
+$("fallHelp").onclick = () => endFallCheck("help");
 $("helpBtn").onclick = () => { send({type:"event", ev:"help_request"}); push("danger","Help request sent"); render(); };
 $("restBtn").onclick = () => { send({type:"event", ev:"rest_request"}); push("caution","Break request sent"); render(); };
 
@@ -248,6 +304,7 @@ if (DEV && MQTT){
   S.shiftStart = now() - 135*60000; S.workMs = 118*60000;
   tick(); setInterval(tick, 2000);
   if (q.has("demo")) setTimeout(() => emit({type:"event", ev:"fall"}), 8000);
+  $("demoFall").hidden = false; $("demoFall").onclick = () => emit({type:"event", ev:"fall"});
 }
 
 // offline after 15 s without data
