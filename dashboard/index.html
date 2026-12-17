@@ -141,7 +141,7 @@ svg{display:block;width:100%;height:70px}
   </aside>
 </main>
 <div class="foot">Reads SafeFlow armband API v1 (telemetry / event / status on <span class="mono">safedor/v1/&lt;dev&gt;/&lt;type&gt;</span>).
-Core temperature, PSI (Strain) and WBGT are estimates. Work hours and Fatigue level (REC body battery, Ahmad et al. 2026; coefficients need calibration) are derived on this page from state / act_lvl. SafeFlow is not a medical device. API v1 collects no location; the crowding panel is a MOCK of a possible UWB add-on (fields floor / nbr / pos).</div>
+Core temperature and WBGT are estimates. Work hours and Fatigue level (REC body battery, Ahmad et al. 2026; coefficients need calibration) are derived on this page from state / act_lvl. SafeFlow is not a medical device. API v1 collects no location; the crowding panel is a MOCK of a possible UWB add-on (fields floor / nbr / pos).</div>
 
 <script>
 // ---------- state ----------
@@ -273,12 +273,12 @@ function card(d){
     <div class="vals">
       <div><span>Core °C</span><b>${fmt(t.core,2)}</b></div>
       <div><span>HR bpm</span><b>${t.hr_ok ? fmt(t.hr,0) : "—"}</b></div>
-      <div><span>Strain</span><b>${fmt(t.psi)}</b></div>
+      ${(f => `<div class="r-${f?f.r:"off"}"><span>Fatigue</span><b style="color:${f&&f.r!=="ok"?"var(--c)":"inherit"}">${f?f.rec+"%":"—"}</b></div>`)(fatigueLevel(x))}
       <div><span>Work h</span><b>${hm(x.workMs||0)}</b></div>
     </div>
     <div class="meta">
       ${why.map(y=>`<span class="tag why">${y}</span>`).join("")}
-      ${(f => f ? `<span class="tag r-${f.r}" style="background:var(--cb);color:var(--c);font-weight:600">${f.name} ${f.rec}%</span>` : "")(fatigueLevel(x))}<span class="tag">${t.state||"—"}</span>${t.act_lvl?`<span class="tag">${t.act_lvl}</span>`:""}
+      ${(f => f ? `<span class="tag r-${f.r}" style="background:var(--cb);color:var(--c);font-weight:600">${f.name}</span>` : "")(fatigueLevel(x))}<span class="tag">${t.state||"—"}</span>${t.act_lvl?`<span class="tag">${t.act_lvl}</span>`:""}
       ${t.cooling?`<span class="tag">❄ cooling</span>`:""}
     </div></div>`;
 }
@@ -302,7 +302,6 @@ function renderDetail(){
     <div class="chart"><div class="lbl"><span>Core temp, last 10 min</span><span>${fmt(t.core,2)} °C · limit 38.0</span></div>${spark(x.hist,"core",36.5,39,"var(--warning)",38)}</div>
     <div class="chart"><div class="lbl"><span>Heart rate</span><span>${t.hr_ok?fmt(t.hr,0):"—"} bpm</span></div>${spark(x.hist,"hr",60,180,"var(--accent)")}</div>
     <div class="chart"><div class="lbl"><span>Fatigue level · body battery (REC, derived)</span><span>${(f => f ? f.name + " · " + f.rec + " %" : "—")(fatigueLevel(x))}</span></div>${spark(x.hist,"rec",0,100,"var(--accent)",20)}</div>
-    <div class="chart"><div class="lbl"><span>Heat strain (PSI 0–10)</span><span>${fmt(t.psi)}</span></div>${spark(x.hist,"psi",0,10,"var(--danger)",7)}</div>
     <div class="meta"><span class="tag">work ${hm(x.workMs||0)} h</span><span class="tag">shift from ${x.shiftStart?new Date(x.shiftStart).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):"—"}</span><span class="tag">since break ${x.workSince?hm(now()-x.workSince):"—"}</span><span class="tag">skin ${fmt(t.skin)} °C</span><span class="tag">WBGT ${fmt(t.wbgt)} / ${t.wbgt_lim??"—"}</span><span class="tag">act ${t.act_lvl||"—"}</span></div>
     <div class="cmds">
       <button class="danger" data-c='{"cmd":"vibrate","pattern":"danger"}'>Vibrate: stop work</button>
