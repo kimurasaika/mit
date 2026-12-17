@@ -17,6 +17,9 @@ hub/
   tools/export_csv.py   SQLite -> CSV
   tools/band_calibrate.py  guided band calibration (stand / sit / lie, rest_hr, shade / sun) via the hub or USB
   tools/imu_record.py      labelled raw IMU recording over USB (cmd imu_rec) to tune the hammer / carry rules
+  tools/ble_map.py         local room map, optional LAN receivers (port 8098)
+  tools/ble_map_pole.html  Android Chrome receiver served at /pole
+  tools/room.example.json  sample room in metres
   tools/ble_range.py       laptop as a ranging pole: distance to SF-* bands from BLE RSSI (experiment)
   requirements.txt    only for --mqtt / --serial / the MQTT tools
   run-sim.ps1         build the simulator if needed + start the hub in sim mode + open the dashboard
@@ -386,6 +389,63 @@ on a phone on the same network); a running page picks up a `--calibrate` done in
 (broker `127.0.0.1:1883` by default) sends each band its distance once a second as `cmd pos`: the band then
 knows when the wearer walks somewhere and stops reading the steps as hammering (ALGORITHMS.md section 18). The hub
 does not use it yet.
+
+### Live map (multi-pole)
+
+On Windows, double-click `hub/start-live-map.cmd` and choose local, LAN or simulation.
+It reuses the running single-pole scanner on 8099 when available.
+
+From the team worktree's `armband-system\hub` directory, use the hub Python:
+
+    $py = "$HOME\.venvs\safedor-hub\Scripts\python.exe"
+    & $py tools\ble_map.py --sim
+    # Or, while the one-pole --web tool is already running on 8099:
+    & $py tools\ble_map.py --reuse-range --dev arm-fab0 --lan
+    # Or, with the laptop adapter free:
+    & $py tools\ble_map.py --lan --dev arm-fab0
+
+Run one map command at a time. Open http://127.0.0.1:8098/ for status or
+http://localhost:8081/judge/views/live-map.html for the map. Leave the hub on 8081
+running. Default access is local only. Add `--lan` only on a trusted network. All
+POSTs and remote requests require the startup token. HTTP is unencrypted. Keep
+the printed phone link private. Firewall decisions belong to the laptop owner.
+If Wi-Fi isolates clients, use a private hotspot. Use `--no-scan` for remote poles only.
+
+Put three receivers on separate tables in a wide triangle, above the table clutter.
+Keep a clear path to the band. In Place poles, enter the printed token, drag each marker
+to the correct table and save. Extra devices appear unplaced until added. A rough sketch
+is enough to try proximity. For metric distances, measure the room and receiver positions
+and use `data\room.json` (example in tools, top-left origin, metres, y down). Back up a
+custom layout before editing. Saving resets the in-memory filter and history.
+
+On each additional PC (change the ID for each pole):
+
+    & $py tools\ble_range.py --calibrate 1.0
+    & $py tools\ble_range.py --calibrate 3.0
+    & $py tools\ble_range.py --pole pc-2 --label "PC 2" --report http://MAIN-IP:8098 --token TOKEN --dev arm-fab0
+
+Calibrate the main PC too, then start the map. Skip calibration if no reference is
+available and expect larger errors. On Android Chrome open the printed phone link,
+tap Start, keep the page visible and calibrate at 1 m if possible. For a second
+phone change the id to phone-2. Requires Bluetooth, Location, Nearby devices permission,
+Web Bluetooth Scanning and a secure context. Experimental Chrome features may be
+required. Prefer PCs when unavailable, including iPhones. The phone page lists details.
+
+BLE signal strength typically gives only zone-level estimates (allow roughly 1–3 m
+or worse, about 5 s to settle). Bodies and walls can shift RSSI 5–10 dB. A single
+pole gives a ring, two allow mirrored solutions, three work best off a straight line.
+The circle is model spread. An assumed room scale adds unknown error. Simulation only.
+Not safety-certified.
+
+By default the map reads selected activity fields from `/api/state` and never writes
+locations to the hub. `--hub ""` disables polling. `--mqtt` is optional for direct
+band motion feedback. Stop any other pos sender first. No flashing is required to
+view the map. Never enable two senders. Older firmware reads only the distance.
+
+Location is kept in session memory. Only explicit `--publish DIR` exports current
+positions and an optional room image, without trail or dwell. Publishing under
+`judge-view\live` exposes them to everyone with hub or tunnel access. Use a clean
+directory and stop with Ctrl+C. After a forced exit check for leftover files.
 
 **Work task and raw IMU recording.** Armband telemetry may carry `work_task` (`hammer` / `carry` / null, ALGORITHMS.md section 18); the hub stores it in `raw` like `pose`. To tune those rules, `python tools\imu_record.py --serial COM8 --plan still:20,walk:40,carry:40,hammer:60` records labelled samples straight from the band (stop `hub.py --serial` first: the tool needs the port). If a band records while the hub reads its port, the hub counts the `# imu` / `# wt` lines (`counts.imu_rec`) and does not keep them as the device's log lines.
 

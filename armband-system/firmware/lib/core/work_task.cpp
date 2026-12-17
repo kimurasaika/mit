@@ -213,8 +213,13 @@ bool WorkTaskDetector::push(float ax, float ay, float az) {
 
 // ---- PosMotion ----------------------------------------------------------------
 void PosMotion::push(float d, uint32_t now) {
-  if (!(d >= 0.0f && d < 200.0f)) return;
-  d_[head_] = d;
+  if (d >= 0 && d <= 200) push(d, 0.0f, now);
+}
+
+void PosMotion::push(float x, float y, uint32_t now) {
+  if (!(fabsf(x) <= 500 && fabsf(y) <= 500)) return;
+  d_[head_] = x;
+  y_[head_] = y;
   t_[head_] = now;
   head_ = (head_ + 1) % kN;
   if (n_ < kN) ++n_;
@@ -223,21 +228,26 @@ void PosMotion::push(float d, uint32_t now) {
 
 float PosMotion::spread(uint32_t now) const {
   // samples inside the window, oldest first
-  float v[kN];
-  int m = 0;
+  int idx[kN], m = 0;
   for (int i = 0; i < n_; ++i) {
     const int k = (head_ - n_ + i + kN) % kN;
-    if (now - t_[k] <= POS_WIN_MS) v[m++] = d_[k];
+    if (now - t_[k] <= POS_WIN_MS) idx[m++] = k;
   }
   if (m < 3) return NAN;
-  float lo = 1e9f, hi = -1e9f;
-  for (int i = 0; i + 2 < m; ++i) {  // median of each 3 in a row
-    float a = v[i], b = v[i + 1], c = v[i + 2];
-    const float med = fmaxf(fminf(a, b), fminf(fmaxf(a, b), c));
-    lo = fminf(lo, med);
-    hi = fmaxf(hi, med);
+  float x[kN], y[kN], maxSq = 0;
+  for (int i = 0; i + 2 < m; ++i) {
+    auto med = [&](const float* v) {
+      float a = v[idx[i]], b = v[idx[i+1]], c = v[idx[i+2]];
+      return fmaxf(fminf(a, b), fminf(fmaxf(a, b), c));
+    };
+    x[i] = med(d_);
+    y[i] = med(y_);
+    for (int j = 0; j < i; ++j) {
+      const float dx = x[i]-x[j], dy = y[i]-y[j];
+      maxSq = fmaxf(maxSq, dx*dx + dy*dy);
+    }
   }
-  return hi - lo;
+  return sqrtf(maxSq);
 }
 
 int8_t PosMotion::moving(uint32_t now) const {

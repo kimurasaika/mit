@@ -286,6 +286,7 @@
         check: Array.isArray(tel.check) ? tel.check : null, act: num(tel.act), sun_lim: num(tel.sun_lim),
         pose: typeof tel.pose === "string" ? tel.pose : null, tilt: num(tel.tilt), bat_v: num(tel.bat_v),
         // site task from the band's rules (hammer / carry; null = neither or not sent; ALGORITHMS.md section 18)
+        pos_moving: typeof tel.pos_moving === "boolean" ? tel.pos_moving : null,
         work_task: typeof tel.work_task === "string" ? tel.work_task : null,
         rssi: "rssi" in tel ? num(tel.rssi) : b.info ? num(b.info.rssi) : null,
         io: (b.info && b.info.io) || null, fw: (b.info && b.info.fw) || null,

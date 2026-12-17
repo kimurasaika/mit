@@ -141,6 +141,34 @@ select{background:var(--s2);color:var(--ink);border:0;box-shadow:inset 0 0 0 1px
   .ph{margin-bottom:6px}.pg{gap:6px}.p{padding:6px 11px;border-radius:14px}.p .pn{min-height:24px}.p .pn>b{font-size:17px}
   .tabs button{height:28px}.note{margin-top:4px}#tOverview{gap:11px}
 }
+/* Keep the two controls together, clear of the preview badge. */
+.stage .mode{position:absolute;top:80px;left:18px;z-index:3}
+.stage .look{top:130px}
+.stage .sf-seg button{height:28px;padding:0 10px}
+.stage .state .prev{max-width:min(100%,220px)}
+#vmap{display:none;position:absolute;inset:134px 0 0;width:100%;height:calc(100% - 134px);border:0}
+.stage.modeMap #vmap{display:block}
+.stage.modeMap .look,.stage.modeMap #v3d,.stage.modeMap svg.sk,.stage.modeMap .hint3d,
+.stage.modeMap .oled,.stage.modeMap .now,.stage.modeMap .state,.stage.modeMap .sub{display:none}
+.stage.modeMap .mode{left:auto;right:18px;top:16px}
+.stage.modeMap #vmap{top:72px;height:calc(100% - 72px)}
+.stage.modeMap h1{max-width:calc(100% - 190px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.now{position:absolute;bottom:14px;left:14px;right:14px;display:grid;grid-template-columns:auto 1fr 1.35fr 1fr 1.3fr;align-items:center;gap:10px;padding:12px 14px;background:#12151bf5;border:1px solid var(--line);border-radius:16px;z-index:2;font-size:12px}
+.now strong{color:var(--mint)}.now span{color:#a7adb7;font-size:11px}
+.now b{display:block;color:var(--text);font-size:12px;font-weight:600}
+.stage .oled{position:absolute;bottom:100px;left:50%;transform:translateX(-50%);z-index:2}
+.stage .hint3d{bottom:146px;right:18px}
+.stage .v3d{inset:48px 0 109px}
+.stage svg.sk{max-height:calc(100% - 270px);margin-top:18px}
+@media(max-width:1100px){
+.now{gap:6px;padding:9px}.now strong{display:none}.now{grid-template-columns:1fr 1.35fr 1fr 1.3fr}
+.stage .hint3d{display:none}.stage .state .prev{font-size:11px}
+}
+@media(max-width:480px){
+.stage h1{font-size:17px;left:14px}.stage .state{right:12px}.stage .state>b{font-size:19px}
+.stage .sf-seg button{padding:0 6px;font-size:11px}.stage .look,.stage .mode{left:10px}
+.stage .state .prev span{display:none}.now b{font-size:11px}
+}
 </style>
 </head>
 <body>
@@ -149,6 +177,13 @@ select{background:var(--s2);color:var(--ink);border:0;box-shadow:inset 0 0 0 1px
   <div class="sub" id="sub">waiting for a band on the hub …</div>
   <div class="state"><b id="stTxt">--</b><span id="stWhy"></span>
     <div class="prev" role="status"><b id="pvTag">PREVIEW: scripted demo</b><span id="pvNow"></span></div></div>
+  <div class="mode sf-seg" role="group" aria-label="Mode">
+    <button data-mode="activity">Activity</button><button data-mode="map">Map</button>
+  </div>
+  <div class="now" aria-label="Now"><strong>Now</strong>
+    <span>Posture<b id="nowPose">--</b></span><span>Movement<b id="nowMove">--</b></span>
+    <span>Work<b id="nowWork">--</b></span><span>Position<b id="nowPos">--</b></span>
+  </div>
   <div class="look sf-seg" role="group" aria-label="Display">
     <button data-look="3d" aria-pressed="false">3D worker</button>
     <button data-look="skeleton" aria-pressed="false">Skeleton</button>
@@ -257,6 +292,32 @@ select{background:var(--s2);color:var(--ink);border:0;box-shadow:inset 0 0 0 1px
   const qLook = new URLSearchParams(location.search).get("look");
   let savedLook = null; try { savedLook = localStorage.getItem("sf-band-look"); } catch (e) {}
   setLook(qLook || savedLook || "3d");
+  const params = new URLSearchParams(location.search);
+  let mapFrame, mapDevice, savedMode;
+  try { savedMode = localStorage.getItem("sf-band-mode"); } catch {}
+  function syncMap(dev) {
+    if (!stage.classList.contains("modeMap")) return;
+    if (!mapFrame) {
+      mapFrame = document.createElement("iframe");
+      mapFrame.id = "vmap"; mapFrame.title = "BLE room map";
+      stage.append(mapFrame);
+    }
+    if (dev === mapDevice) return;
+    mapDevice = dev;
+    const q = new URLSearchParams({embed:"1"});
+    if (dev) q.set("dev", dev);
+    for (const key of ["map","demo"]) if (params.has(key)) q.set(key,params.get(key));
+    mapFrame.src = "live-map.html?" + q;
+  }
+  function setMode(value) {
+    const mode = value === "map" ? "map" : "activity";
+    stage.classList.toggle("modeMap",mode === "map");
+    for (const btn of stage.querySelectorAll("[data-mode]")) btn.setAttribute("aria-pressed",btn.dataset.mode === mode);
+    try { localStorage.setItem("sf-band-mode",mode); } catch {}
+    syncMap(devSel.value || "");
+  }
+  for (const btn of stage.querySelectorAll("[data-mode]")) btn.onclick = () => setMode(btn.dataset.mode);
+  setMode(params.get("mode") || savedMode);
   const live = SafeFlowLive.start({ sim: false });
   const liveOff = new URLSearchParams(location.search).get("live") === "0";   // Data: Simulated only (no hub)
   const T0 = Date.now();
@@ -690,6 +751,12 @@ select{background:var(--s2);color:var(--ink);border:0;box-shadow:inset 0 0 0 1px
     const real = mode === "live" || mode === "demo" || mode === "simdev";   // the band's own messages drive the page
     if (!real && (!was || was === "live" || was === "demo" || was === "simdev")) { pvGo(P_REST); pvLast = null; }   // the preview starts from the top
     const w = real ? cur : previewWorker();   // stage, band screen and the flow
+    syncMap(devSel.value || "");
+    $("nowPose").textContent = POSE[w.pose] || "--";
+    $("nowMove").textContent = [w.task === "fast" ? "running" : w.task, w.act_lvl].filter(Boolean).join(" · ") || "--";
+    $("nowWork").textContent = WORK[w.work_task] || "--";
+    $("nowPos").textContent = typeof w.pos_moving === "boolean" ? (w.pos_moving ? "moving around" : "staying in place")
+      : real ? "no position (no pole)" : "--";
     const d = w;                              // the tiles too: the band's values or the scripted preview's, never mixed
     const st = w.status;
     // SOS by 2 clicks: no fall, the worker may stand. From the help event on (status fell, fall_st still none until

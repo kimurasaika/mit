@@ -154,14 +154,13 @@ class WorkTaskDetector {
 #define POS_STALE_MS 4000UL         // no cmd pos for this long = position unknown
 #endif
 
-// The tag's distance to the laptop pole (cmd pos, about 1 per second, BLE RSSI so +-1 m
-// noise): moving() = the medians of 3 consecutive distances spread >= POS_MOVE_M within
-// POS_WIN_MS (a single outlier cannot do it). One pole sees only the distance, so walking
-// around it at the same radius looks still: the gait index stays the main check.
+// Component medians of consecutive triples suppress outliers. A single pole
+// supplies only radius, encoded as (d, 0), so it misses circular motion.
 class PosMotion {
  public:
   void reset() { n_ = 0; last_ = 0; }
   void push(float d, uint32_t now);
+  void push(float x, float y, uint32_t now);
   int8_t moving(uint32_t now) const;  // 1 moving, 0 still, -1 unknown (stale / too few)
   bool fresh(uint32_t now) const { return n_ > 0 && now - last_ < POS_STALE_MS; }
   float last() const { return n_ ? d_[(head_ + kN - 1) % kN] : NAN; }
@@ -169,7 +168,7 @@ class PosMotion {
 
  private:
   static const int kN = 24;
-  float d_[kN];
+  float d_[kN], y_[kN];
   uint32_t t_[kN];
   int head_ = 0, n_ = 0;
   uint32_t last_ = 0;

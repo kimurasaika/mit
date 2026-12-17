@@ -1222,7 +1222,8 @@ void ArmbandApp::onCommand(const char* line) {
       recCommand(c.on, c.hasTtl ? c.ttlS : 0, now);
       return;
     case CmdType::Pos:
-      posCommand(c.dist, now);
+      if (isfinite(c.posX)) posCommand(c.posX, c.posY, now);
+      else posCommand(c.dist, 0.0f, now);
       return;
     case CmdType::Fall:
       if (c.fall == FallAction::Test) {

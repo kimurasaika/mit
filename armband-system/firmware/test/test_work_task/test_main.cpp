@@ -522,6 +522,27 @@ static void test_app_work_task_telemetry_and_oled() {
 
 // cmd pos from the laptop pole (hub/tools/ble_range.py --mqtt): telemetry pos_moving (never the
 // distance itself), and a wearer walking somewhere is never hammering.
+static void test_pos_xy() {
+  PosMotion circle;
+  for (int i = 0; i < 9; ++i)
+    circle.push(2*cosf(i*.5f), 2*sinf(i*.5f), i*1000);
+  TEST_ASSERT_EQUAL_INT(1, circle.moving(8000));
+  Rig r;
+  ArmbandApp app(r.h, AppConfig());
+  app.begin();
+  app.onCommand(R"({"v":1,"type":"cmd","cmd":"pos","x":2})");
+  app.onCommand(R"({"v":1,"type":"cmd","cmd":"pos","x":600,"y":0})");
+  TEST_ASSERT_FALSE(app.posMotion().fresh(r.clk.ms));
+  for (int i = 0; i < 3; ++i) app.onCommand(R"({"v":1,"type":"cmd","cmd":"pos","d":2})");
+  for (int i = 0; i < 3; ++i) app.onCommand(R"({"v":1,"type":"cmd","cmd":"pos","d":2,"x":2,"y":-3})");
+  TEST_ASSERT_EQUAL_INT(1, app.posMotion().moving(r.clk.ms));
+  runMs(app, r.clk, 2000);
+  JsonDocument t = lastTel(r.out);
+  TEST_ASSERT_TRUE(t["pos_moving"].as<bool>());
+  for (const char* key : {"x","y","d","pos_d"})
+    TEST_ASSERT_TRUE(t.as<JsonObjectConst>()[key].isUnbound());
+}
+
 static void test_app_pos_command() {
   Rig r;
   r.calibrate();
@@ -685,6 +706,7 @@ int main(int, char**) {
   RUN_TEST(test_synthetic_report_and_rules);
   RUN_TEST(test_gait_and_position_veto);
   RUN_TEST(test_pos_motion);
+  RUN_TEST(test_pos_xy);
   RUN_TEST(test_hold_set_and_clear);
   RUN_TEST(test_sim_hammering);
   RUN_TEST(test_app_work_task_telemetry_and_oled);

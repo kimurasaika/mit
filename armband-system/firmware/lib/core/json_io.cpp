@@ -469,13 +469,22 @@ bool parseCommand(const char* line, Command& c) {
     c.hasOn = true;
     c.on = o["on"].as<bool>();
   } else if (strcmp(name, "pos") == 0) {
-    JsonVariantConst d = o["d"];
-    if (!(d.is<float>() || d.is<int>()) || !(d.as<float>() >= 0.0f && d.as<float>() <= 200.0f)) {
-      c.err = "pos needs \"d\": distance in m, 0-200";
+    JsonVariantConst x = o["x"], y = o["y"], d = o["d"];
+    const bool xy = !x.isUnbound() || !y.isUnbound();
+    auto valid = [](JsonVariantConst v, float lo, float hi) {
+      return (v.is<float>() || v.is<int>()) && v.as<float>() >= lo && v.as<float>() <= hi;
+    };
+    if (xy ? (!valid(x, -500, 500) || !valid(y, -500, 500)) : !valid(d, 0, 200)) {
+      c.err = "pos needs \"d\" (0-200 m) or \"x\",\"y\" (-500..500 m)";
       return false;
     }
     c.type = CmdType::Pos;
-    c.dist = d.as<float>();
+    if (xy) {
+      c.posX = x.as<float>();
+      c.posY = y.as<float>();
+    } else {
+      c.dist = d.as<float>();
+    }
   } else {
     c.type = CmdType::Unknown;
   }

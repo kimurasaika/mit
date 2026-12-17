@@ -27,6 +27,9 @@ Needs bleak (hub venv: pip install bleak) and Bluetooth on. Examples (from armba
                                                     wearer walks somewhere and stops reading the steps as
                                                     hammering (firmware work_task.h, PosMotion)
 
+  python tools\\ble_range.py --pole pc-2 --label "PC 2" --report http://MAIN:8098 --token TOKEN
+                                                    report local medians to the map server once a second
+
 Calibration: data\\ble_cal.json (git-ignored), per band: A, n and the points they came from.
 Test rows (--truth / --log): data\\ble\\ranges-<time>.csv.
 Exit code: 0 ok, 1 no band heard, 2 bleak / Bluetooth missing, 130 Ctrl+C.
@@ -37,6 +40,9 @@ import csv
 import json
 import math
 import os
+import queue
+import re
+import urllib.request
 import statistics
 import sys
 import threading
@@ -223,9 +229,12 @@ class PosPublisher:
         self.connected = False
 
     def send(self, dev, d):
+        return self.send_payload(dev, pos_cmd(d))
+
+    def send_payload(self, dev, text):
         if not self.connected:
             return False
-        self.client.publish("%s/%s/cmd" % (TOPIC_ROOT, dev), pos_cmd(d), qos=0)
+        self.client.publish("%s/%s/cmd" % (TOPIC_ROOT, dev), text, qos=0)
         self.sent += 1
         return True
 
@@ -327,6 +336,59 @@ def start_web(live, bind="127.0.0.1", port=WEB_PORT):
     return srv
 
 
+def report_rows(rangers, cal, now):
+    rows = []
+    for dev, ranger in rangers.items():
+        e = ranger.estimate(now)
+        if e and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,23}", dev):
+            rows.append(dict(dev=dev, rssi=e["rssi"], d=min(200, e["d"]), n=e["n"],
+                             A=ranger.a, nexp=ranger.n, calibrated=dev in cal))
+    return rows[:16]
+
+
+class Reporter:
+    """One in flight and at most one pending. Drop superseded samples."""
+    def __init__(self, args, say):
+        self.args, self.say = args, say
+        self.pending = queue.Queue(1)
+        self.done = threading.Event()
+        self.worker = threading.Thread(target=self.run, daemon=True)
+        self.worker.start()
+
+    def submit(self, rows):
+        try:
+            self.pending.get_nowait()
+        except queue.Empty:
+            pass
+        self.pending.put_nowait(rows)
+
+    def run(self):
+        a = self.args
+        warned, last = False, -math.inf
+        while not self.done.is_set() or not self.pending.empty():
+            try:
+                rows = self.pending.get(timeout=.1)
+            except queue.Empty:
+                continue
+            data = dict(v=1, pole=a.pole, label=a.label or a.pole, kind="pc", token=a.token, readings=rows)
+            try:
+                req = urllib.request.Request(a.report.rstrip("/")+"/api/report", json.dumps(data).encode(),
+                                             {"Content-Type": "application/json"})
+                with urllib.request.urlopen(req, timeout=2) as f:
+                    answer = json.load(f)
+                if not warned and answer.get("placed") is False:
+                    self.say("place this pole on the map")
+                    warned = True
+            except Exception as exc:
+                if time.monotonic()-last >= 10:
+                    self.say("map report failed: " + type(exc).__name__)
+                    last = time.monotonic()
+
+    def stop(self):
+        self.done.set()
+        self.worker.join(.25)
+
+
 async def run(a, scanner_cls=Scanner, clock=time.monotonic, out=sys.stdout, sleep=asyncio.sleep,
               publisher_cls=PosPublisher):
     cal = load_cal(a.cal)
@@ -377,7 +439,10 @@ async def run(a, scanner_cls=Scanner, clock=time.monotonic, out=sys.stdout, slee
             say("error: cannot send cmd pos over MQTT %s: %s (hub venv python?)" % (a.mqtt, e))
             await sc.stop()
             return 2
+    reporter = Reporter(a, say) if a.report and not a.calibrate else None
     t0 = clock()
+    next_report = t0 + 1
+    next_print = t0 + a.every
     secs = a.secs or (CAL_SECS if a.calibrate else None)
     try:
         if a.calibrate:
@@ -385,7 +450,8 @@ async def run(a, scanner_cls=Scanner, clock=time.monotonic, out=sys.stdout, slee
                 "%d s ..." % (a.calibrate, secs))
         cal_mtime = _mtime(a.cal)
         while secs is None or clock() - t0 < secs:
-            await sleep(a.every)
+            delay = min(next_report, next_print) - clock() if reporter else a.every
+            await sleep(max(0, delay))
             now = clock()
             m = _mtime(a.cal)
             if m != cal_mtime and not a.calibrate:  # a --calibrate run in another window saved new points
@@ -396,6 +462,13 @@ async def run(a, scanner_cls=Scanner, clock=time.monotonic, out=sys.stdout, slee
                     c = cal.get(dev, {})
                     r.a, r.n = c.get("A", DEFAULT_A), c.get("n", DEFAULT_N)
                 say("calibration reloaded from %s" % a.cal)
+            if reporter:
+                if now + 1e-8 >= next_report:
+                    reporter.submit(report_rows(rangers, cal, now))
+                    next_report = now + 1
+                if now + 1e-8 < next_print:
+                    continue
+                next_print = now + a.every
             for dev in sorted(rangers):
                 e = rangers[dev].estimate(now)
                 if not e:
@@ -412,7 +485,7 @@ async def run(a, scanner_cls=Scanner, clock=time.monotonic, out=sys.stdout, slee
                 if keep_rows:
                     rows.append(dict(t=round(now - t0, 2), dev=dev, truth=a.truth or "", **{k: round(v, 3) if
                                      isinstance(v, float) else v for k, v in e.items()}))
-            if not rangers and now - t0 > 12 and not a.scan and a.web is None:
+            if not rangers and now - t0 > 12 and not a.scan and a.web is None and not reporter:
                 say("no SF-* band heard in 12 s: band powered? firmware built with BLE_BEACON=1 (armband_kit)? "
                     "try --scan")
                 code = 1
@@ -421,6 +494,8 @@ async def run(a, scanner_cls=Scanner, clock=time.monotonic, out=sys.stdout, slee
         code = 130
     finally:
         await sc.stop()
+        if reporter:
+            reporter.stop()
         if pub:
             say("cmd pos sent: %d" % pub.sent)
             pub.stop()
@@ -498,7 +573,19 @@ def parse_args(argv):
     ap.add_argument("--bind", default="127.0.0.1", help="--web address (0.0.0.0 = reachable from a phone on the LAN)")
     ap.add_argument("--mqtt", nargs="?", const=MQTT_DEFAULT, metavar="HOST:PORT",
                     help="send each band its distance as cmd pos through this broker (default %s)" % MQTT_DEFAULT)
+    ap.add_argument("--pole", help="map pole id")
+    ap.add_argument("--label", help="map pole label")
+    ap.add_argument("--report", help="map server URL")
+    ap.add_argument("--token", help="map server token (use - for a private prompt)")
     a = ap.parse_args(argv)
+    if a.report and a.token == "-" and not a.calibrate:
+        from getpass import getpass
+        a.token = getpass("Map token: ")
+    if a.report and not (a.pole and a.token):
+        ap.error("--report requires --pole and --token")
+    if a.report and (a.scan or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,23}", a.pole)
+                     or len(a.label or "") > 40):
+        ap.error("use a valid pole and label, without --scan")
     for k in ("calibrate", "truth"):
         v = getattr(a, k)
         if v is not None and not 0.1 <= v <= 50:

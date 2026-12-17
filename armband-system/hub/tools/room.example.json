@@ -1,0 +1,18 @@
+{
+  "v": 1, "name": "Example room", "units": "m", "origin": "top-left",
+  "width": 9, "height": 6.5,
+  "outline": [[0,0],[9,0],[9,6.5],[0,6.5]],
+  "walls": [[[3.2,0],[3.2,2.5]]],
+  "doors": [{"at":[0,5.2],"width":0.9}],
+  "zones": [
+    {"name":"Workbench","polygon":[[5,0.5],[8.5,0.5],[8.5,2.3],[5,2.3]],"kind":"work"},
+    {"name":"Rest area","polygon":[[0.5,3.8],[3,3.8],[3,6],[0.5,6]],"kind":"rest"}
+  ],
+  "obstacles": [{"name":"Table","polygon":[[1,1],[2.5,1],[2.5,2],[1,2]]}],
+  "poles": {
+    "main":{"x":0.3,"y":0.3,"label":"Main laptop"},
+    "pc-2":{"x":8.7,"y":0.3,"label":"PC 2"},
+    "phone-1":{"x":4.5,"y":6.2,"label":"Phone"}
+  },
+  "scale_note":"Example only. Assumed 9 m wall and 6.5 m depth, replace with measured dimensions."
+}

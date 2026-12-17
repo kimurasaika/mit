@@ -164,6 +164,7 @@ URL overrides: `?hub= ?crew= ?sim=0 ?live=0`.
 | `source` | `mixed` \| `live` \| `sim` | for the "Simulated" / "Live" badge |
 | `headline` | string | "Worker 26 needs a break now · 49 others OK" |
 | `counts` | `{on_site, ok, break, fell, close_call}` | KPI cards |
+| `workers[].pos_moving` | boolean or null | Band motion from the position command. No coordinates. |
 | `workers[]` | see below | every person on site |
 | `needs_you[]` | workers | status not `ok`, worst first |
 | `machines[]` | `{id, name, kind, zone, status}` | EX-03, TC-01, CP-02 (static for now) |
@@ -173,7 +174,7 @@ URL overrides: `?hub= ?crew= ?sim=0 ?live=0`.
 | `hub` | `{url, connected, bands}` | connection state |
 
 Worker: `{id, num, label, live, dev, status, reason, urgent, risk, why[], zone, zoneName, x, y, hr, core, skin, psi,
-amb, rh, hi, light, sun, act_lvl, task, fall_st, fall_left_s, online, seen_s}`.
+amb, rh, hi, light, sun, act_lvl, task, pose, work_task, pos_moving, fall_st, fall_left_s, online, seen_s}`.
 `x, y` are site coordinates 0..1 (x right, y down). `status` is one of:
 
 | status | from the band | legend |
@@ -279,3 +280,27 @@ If the band is offline: say so; the Site lead and Worker app run on the simulate
 the Live band tab plays its PREVIEW band, and the 3D tab stays on SIMULATION.
 
 Simulation only. Not safety-certified.
+
+## Live band and BLE room map
+
+Open `/judge/#band` and select Activity or Map. The Now row shows posture, movement,
+work and position. The view remembers `sf-band-mode`. Direct links accept
+`views/live-band.html?mode=activity&look=skeleton` or `?mode=map&demo=1`.
+
+Open `views/live-map.html?demo=1` for a scripted preview. The real page polls once a
+second. On the hub laptop it reads http://127.0.0.1:8098/api/map then falls back
+to `/judge/live/map.json`. Remote viewers only use that optional published file.
+Use `?map=<encoded URL>` to override, `?dev=arm-fab0` to select a band, and
+`?embed=1` to hide the header. A simulated band always has a visible label.
+
+For a direct server, click Place poles and enter the startup token. Drag markers,
+or choose a pole then tap its table. Save positions resets the filter and session
+history. Optional triangle fitting uses the three distances in metres, with main to
+the left of pc-2 and phone-1 below. `?token=` also unlocks the editor and is moved
+to tab session storage. Prefer the form to avoid sharing tokens in links.
+
+A ring is distance only. Two rings can give mirror positions. The shaded circle
+shows model uncertainty, not a guaranteed error bound. Dwell counts seconds per
+square metre only for estimates with radius up to 2.5 m. A sketch without a
+measured scale is useful for comparing nearby tables only. The optional public
+snapshot excludes trail and dwell. The hub never receives map coordinates.

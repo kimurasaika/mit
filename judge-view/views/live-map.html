@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>SafeFlow · Live map</title>
+<link rel="stylesheet" href="../theme.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1140px;margin:auto;display:flex;flex-direction:column;height:100dvh;min-height:460px;gap:14px;padding:clamp(14px,3vw,36px)}
+header,.bar,footer,#chips,#unplaced{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+header{justify-content:space-between}h1{margin:0;font-size:25px;letter-spacing:-.04em}
+small,footer,#note,#unplaced{color:#adb4bf;font-size:12px}
+#name{font-weight:650;margin-right:auto}#label{color:var(--amber);font-size:11px;font-weight:750;letter-spacing:.07em}
+button,input{font:inherit;color:inherit;border-radius:10px;border:1px solid #34363f;background:var(--s2);padding:7px 12px}
+button{cursor:pointer;font-weight:600;font-size:12px}button:hover{border-color:var(--mint)}
+button[aria-pressed=true],#save{color:var(--mint);background:#12322d;border-color:#23564d}
+button:disabled{cursor:default;opacity:.55}
+#chips span{padding:4px 9px;background:var(--s2);border-radius:7px;font-size:12px}
+#chips span:first-child{color:var(--mint);font-weight:700}
+#plot{min-height:200px;flex:1;position:relative;background:radial-gradient(ellipse,#151c25,#0b0e13);border:1px solid #262b33;border-radius:16px;padding:12px;overflow:hidden}
+svg{height:100%;width:100%;display:block}
+svg *{vector-effect:non-scaling-stroke}
+text{font-weight:650;paint-order:stroke;stroke:#10151c;stroke-width:3;stroke-linejoin:round;pointer-events:none}
+#empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:10px;padding:12px}
+#empty[hidden], [hidden]{display:none!important}
+#empty b{font-size:20px}code{color:var(--mint)}
+footer{justify-content:center;gap:6px 16px}
+footer span:before{display:inline-block;content:"";width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:6px}
+footer span:last-child:before{border:1px dashed var(--blue);background:transparent}
+#note{color:var(--amber)}#note:empty,#unplaced:empty,#chips:empty{display:none}
+#editPanel{background:var(--s2);border-radius:14px;padding:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px}
+#editPanel input{width:75px}#editPanel input[type=password]{width:165px}
+#message{color:var(--amber)}#triangle{width:100%}
+#triangle label{display:inline-grid;gap:4px;margin:4px}
+.editing svg{touch-action:none;cursor:crosshair}.editing [data-pole]{cursor:grab}
+.embed{background:transparent}.embed main{padding:0 16px 14px;gap:7px;min-height:350px}.embed header{display:none}
+@media(max-width:540px),(max-height:530px){
+#plot{min-height:145px;padding:7px}.bar,#chips,footer{gap:4px 7px}
+#chips span,footer,small,#note{font-size:11px}#chips span,button{padding:4px 7px}main{gap:7px}
+}
+</style></head><body><main>
+<header><h1>Live map</h1><small>SafeFlow &nbsp; / &nbsp; BLE proximity</small></header>
+<div class="bar"><span id="label"></span><span id="name">Finding map…</span>
+<button id="heat" aria-pressed="false">Dwell</button><button id="edit" hidden>Place poles</button></div>
+<div id="editPanel" hidden>
+<form id="login"><input type="password" id="secret" placeholder="Startup token" aria-label="Startup token" required autocomplete="off"> <button>Unlock</button></form>
+<div id="controls" hidden>Drag a marker, or choose a pole below and tap a table.
+<button id="save">Save positions</button> <button id="cancel">Cancel</button>
+<details id="triangle"><summary>Optional · use three measured distances</summary>
+<label>Main to PC 2 (m)<input type="number" id="ab" min=".1" step=".01"></label>
+<label>Main to phone (m)<input type="number" id="ac" min=".1" step=".01"></label>
+<label>PC 2 to phone (m)<input type="number" id="bc" min=".1" step=".01"></label>
+<button id="fit">Fit triangle</button> <small>Main on left, PC 2 on right, phone below</small></details></div>
+<span id="message" role="status"></span></div>
+<div id="chips"></div>
+<div id="plot"><svg id="plan" role="img" aria-label="Estimated band position and BLE distances"></svg>
+<div id="empty" hidden><b>No map server</b><span>From armband-system/hub run</span><code>python tools\ble_map.py</code>
+<a style="color:var(--muted)" href="?demo=1">Open scripted preview</a></div></div>
+<div id="unplaced"></div><div id="note"></div>
+<footer><span style="--c:var(--mint)">Pole</span><span style="--c:var(--off)">Offline</span><span style="--c:#fff">Band</span>
+<span style="--c:#58a6ff66">Uncertainty</span><span>Distance</span></footer>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), svg=$("plan"), q=new URLSearchParams(location.search);
+const demo=q.get("demo")==="1", embedded=q.get("embed")==="1", local=["localhost","127.0.0.1"].includes(location.hostname);
+document.body.classList.toggle("embed",embedded);
+const direct="http://127.0.0.1:8098/api/map", file=new URL("../live/map.json",location.href).href;
+const urls=q.get("map")?[new URL(q.get("map"),location.href).href]:local&&location.protocol==="http:"?[direct,file]:[file];
+const editKey=url=>"sf-edit-"+new URL(url).origin;
+let token=q.get("token")||"", source="", data, heat=false, editing=false, selected="", drag=null, draft={};
+if(q.has("token")){
+  q.delete("token");history.replaceState(null,"",location.pathname+"?"+q+location.hash);
+  if(!demo)try{sessionStorage.setItem(editKey(urls[0]),token)}catch{}
+}
+// Scripted sketch only. A real session gets its room from the selected source.
+const previewRoom={"v":1,"name":"Workshop · estimated scale","units":"m","origin":"top-left","width":16,"height":17,"outline":[[0,0],[16,0],[16,17],[0,17]],"walls":[[[0.25,0.18],[15.75,0.18]],[[0.18,0.3],[0.18,5.7]],[[0.18,6.5],[0.18,11.8]],[[15.82,1],[15.82,6]],[[15.82,7],[15.82,11.8]],[[15.82,15.6],[15.82,16.9]]],"doors":[],
+  "zones":[{"name":"Rear windows","kind":"other","polygon":[[0.3,0.3],[15.7,0.3],[15.7,1.2],[0.3,1.2]]},
+    {"name":"Team tables","kind":"work","polygon":[[1.7,1.36],[9.7,1.36],[9.7,12.44],[1.7,12.44]]},
+    {"name":"Aisle","kind":"walkway","polygon":[[9.85,1.36],[11.43,1.36],[11.43,12.44],[9.85,12.44]]},
+    {"name":"Teams","kind":"work","polygon":[[11.6,1.36],[15.4,1.36],[15.4,12.44],[11.6,12.44]]},
+    {"name":"Presentation floor","kind":"walkway","polygon":[[2.48,12.63],[13.08,12.63],[13.08,16.78],[2.48,16.78]]},
+    {"name":"Seating","kind":"rest","polygon":[[0.3,12.63],[2.3,12.63],[2.3,16.78],[0.3,16.78]]},
+    {"name":"Passage","kind":"other","polygon":[[13.26,12.63],[15.86,12.63],[15.86,16.78],[13.26,16.78]]}],
+  "obstacles":[{"name":"T1","polygon":[[4.56,3.02],[4.53,3.25],[4.44,3.47],[4.3,3.66],[4.11,3.8],[3.89,3.89],[3.66,3.92],[3.43,3.89],[3.21,3.8],[3.02,3.66],[2.88,3.47],[2.79,3.25],[2.76,3.02],[2.79,2.79],[2.88,2.57],[3.02,2.38],[3.21,2.24],[3.43,2.15],[3.66,2.12],[3.89,2.15],[4.11,2.24],[4.3,2.38],[4.44,2.57],[4.53,2.79]]},
+    {"name":"Flip chart","polygon":[[4.98,2.64],[5.11,2.64],[5.11,3.4],[4.98,3.4]]},
+    {"name":"T2","polygon":[[8.6,3.02],[8.57,3.25],[8.48,3.47],[8.34,3.66],[8.15,3.8],[7.93,3.89],[7.7,3.92],[7.47,3.89],[7.25,3.8],[7.06,3.66],[6.92,3.47],[6.83,3.25],[6.8,3.02],[6.83,2.79],[6.92,2.57],[7.06,2.38],[7.25,2.24],[7.47,2.15],[7.7,2.12],[7.93,2.15],[8.15,2.24],[8.34,2.38],[8.48,2.57],[8.57,2.79]]},
+    {"name":"Flip chart","polygon":[[9.02,2.64],[9.15,2.64],[9.15,3.4],[9.02,3.4]]},
+    {"name":"T3","polygon":[[14.36,3.02],[14.33,3.25],[14.24,3.47],[14.1,3.66],[13.91,3.8],[13.69,3.89],[13.46,3.92],[13.23,3.89],[13.01,3.8],[12.82,3.66],[12.68,3.47],[12.59,3.25],[12.56,3.02],[12.59,2.79],[12.68,2.57],[12.82,2.38],[13.01,2.24],[13.23,2.15],[13.46,2.12],[13.69,2.15],[13.91,2.24],[14.1,2.38],[14.24,2.57],[14.33,2.79]]},
+    {"name":"Flip chart","polygon":[[14.78,2.64],[14.91,2.64],[14.91,3.4],[14.78,3.4]]},
+    {"name":"T4","polygon":[[4.56,6.9],[4.53,7.13],[4.44,7.35],[4.3,7.54],[4.11,7.68],[3.89,7.77],[3.66,7.8],[3.43,7.77],[3.21,7.68],[3.02,7.54],[2.88,7.35],[2.79,7.13],[2.76,6.9],[2.79,6.67],[2.88,6.45],[3.02,6.26],[3.21,6.12],[3.43,6.03],[3.66,6.0],[3.89,6.03],[4.11,6.12],[4.3,6.26],[4.44,6.45],[4.53,6.67]]},
+    {"name":"Flip chart","polygon":[[4.98,6.52],[5.11,6.52],[5.11,7.28],[4.98,7.28]]},
+    {"name":"T5","polygon":[[8.6,6.9],[8.57,7.13],[8.48,7.35],[8.34,7.54],[8.15,7.68],[7.93,7.77],[7.7,7.8],[7.47,7.77],[7.25,7.68],[7.06,7.54],[6.92,7.35],[6.83,7.13],[6.8,6.9],[6.83,6.67],[6.92,6.45],[7.06,6.26],[7.25,6.12],[7.47,6.03],[7.7,6.0],[7.93,6.03],[8.15,6.12],[8.34,6.26],[8.48,6.45],[8.57,6.67]]},
+    {"name":"Flip chart","polygon":[[9.02,6.52],[9.15,6.52],[9.15,7.28],[9.02,7.28]]},
+    {"name":"T6","polygon":[[14.36,6.9],[14.33,7.13],[14.24,7.35],[14.1,7.54],[13.91,7.68],[13.69,7.77],[13.46,7.8],[13.23,7.77],[13.01,7.68],[12.82,7.54],[12.68,7.35],[12.59,7.13],[12.56,6.9],[12.59,6.67],[12.68,6.45],[12.82,6.26],[13.01,6.12],[13.23,6.03],[13.46,6.0],[13.69,6.03],[13.91,6.12],[14.1,6.26],[14.24,6.45],[14.33,6.67]]},
+    {"name":"Flip chart","polygon":[[14.78,6.52],[14.91,6.52],[14.91,7.28],[14.78,7.28]]},
+    {"name":"T7","polygon":[[4.56,10.78],[4.53,11.01],[4.44,11.23],[4.3,11.42],[4.11,11.56],[3.89,11.65],[3.66,11.68],[3.43,11.65],[3.21,11.56],[3.02,11.42],[2.88,11.23],[2.79,11.01],[2.76,10.78],[2.79,10.55],[2.88,10.33],[3.02,10.14],[3.21,10.0],[3.43,9.91],[3.66,9.88],[3.89,9.91],[4.11,10.0],[4.3,10.14],[4.44,10.33],[4.53,10.55]]},
+    {"name":"Flip chart","polygon":[[4.98,10.4],[5.11,10.4],[5.11,11.16],[4.98,11.16]]},
+    {"name":"T8","polygon":[[8.6,10.78],[8.57,11.01],[8.48,11.23],[8.34,11.42],[8.15,11.56],[7.93,11.65],[7.7,11.68],[7.47,11.65],[7.25,11.56],[7.06,11.42],[6.92,11.23],[6.83,11.01],[6.8,10.78],[6.83,10.55],[6.92,10.33],[7.06,10.14],[7.25,10.0],[7.47,9.91],[7.7,9.88],[7.93,9.91],[8.15,10.0],[8.34,10.14],[8.48,10.33],[8.57,10.55]]},
+    {"name":"Flip chart","polygon":[[9.02,10.4],[9.15,10.4],[9.15,11.16],[9.02,11.16]]},
+    {"name":"T9","polygon":[[14.36,10.78],[14.33,11.01],[14.24,11.23],[14.1,11.42],[13.91,11.56],[13.69,11.65],[13.46,11.68],[13.23,11.65],[13.01,11.56],[12.82,11.42],[12.68,11.23],[12.59,11.01],[12.56,10.78],[12.59,10.55],[12.68,10.33],[12.82,10.14],[13.01,10.0],[13.23,9.91],[13.46,9.88],[13.69,9.91],[13.91,10.0],[14.1,10.14],[14.24,10.33],[14.33,10.55]]},
+    {"name":"Flip chart","polygon":[[14.78,10.4],[14.91,10.4],[14.91,11.16],[14.78,11.16]]},
+    {"name":"Concrete column","polygon":[[0.48,1.1],[1.12,1.1],[1.12,1.74],[0.48,1.74]]},
+    {"name":"Concrete column","polygon":[[0.48,6.53],[1.12,6.53],[1.12,7.17],[0.48,7.17]]},
+    {"name":"Concrete column","polygon":[[0.48,12.17],[1.12,12.17],[1.12,12.81],[0.48,12.81]]},
+    {"name":"Concrete column","polygon":[[15.15,1.1],[15.79,1.1],[15.79,1.74],[15.15,1.74]]},
+    {"name":"Concrete column","polygon":[[15.15,6.53],[15.79,6.53],[15.79,7.17],[15.15,7.17]]},
+    {"name":"Concrete column","polygon":[[15.15,12.17],[15.79,12.17],[15.79,12.81],[15.15,12.81]]},
+    {"name":"Screen","polygon":[[4,16.14],[6,16.14],[6,16.36],[4,16.36]]},
+    {"name":"Screen","polygon":[[10,16.14],[12,16.14],[12,16.36],[10,16.36]]},
+    {"name":"Speaker","polygon":[[2.64,12.85],[3.02,12.85],[3.02,13.23],[2.64,13.23]]},
+    {"name":"Speaker","polygon":[[12.58,12.85],[12.96,12.85],[12.96,13.23],[12.58,13.23]]},
+    {"name":"Seat","polygon":[[0.55,13.18],[0.99,13.18],[0.99,13.62],[0.55,13.62]]},
+    {"name":"Seat","polygon":[[0.55,13.98],[0.99,13.98],[0.99,14.42],[0.55,14.42]]},
+    {"name":"Seat","polygon":[[0.55,15.27],[0.99,15.27],[0.99,15.71],[0.55,15.71]]},
+    {"name":"Seat","polygon":[[0.55,16.07],[0.99,16.07],[0.99,16.51],[0.55,16.51]]},
+    {"name":"Seat","polygon":[[1.5,13.18],[1.94,13.18],[1.94,13.62],[1.5,13.62]]},
+    {"name":"Seat","polygon":[[1.5,13.98],[1.94,13.98],[1.94,14.42],[1.5,14.42]]},
+    {"name":"Seat","polygon":[[1.5,15.27],[1.94,15.27],[1.94,15.71],[1.5,15.71]]},
+    {"name":"Seat","polygon":[[1.5,16.07],[1.94,16.07],[1.94,16.51],[1.5,16.51]]}],
+  "poles":{"main":{"label":"Main laptop","x":3.66,"y":3.02},"pc-2":{"label":"PC 2","x":13.46,"y":3.02},"phone-1":{"label":"Phone","x":7.7,"y":10.78}},
+  "scale_note":"Sketch from the room pan and four photos, with the presentation floor at the bottom. No measured length. Assumed 1.8 m round tables and a 16 by 17 m working area. Nine representative groups, columns, screens and openings are approximate. Match pole locations to the actual tables. No surveyed perimeter or door widths."};
+function preview(){
+  const t=Date.now()/1000, room=previewRoom;
+  const pos=s=>[8.3+5*Math.cos(s/6),8.2+5.9*Math.sin(s/6)];
+  const [x,y]=pos(t), trail=Array.from({length:38},(_,i)=>[...pos(t-i),-i]);
+  const counts=Array(272).fill(0);
+  for(const [a,b] of trail)counts[Math.floor(b)*16+Math.floor(a)]++;
+  const poles=Object.entries(room.poles).map(([id,p])=>({...p,id,online:true,placed:true,age_s:.3}));
+  const rings=poles.map(p=>({pole:p.id,d:Math.hypot(x-p.x,y-p.y),age_s:.3}));
+  return {room,t,poles,bands:[{dev:"preview",x,y,r:1.25,mode:"2d",moving:true,trail,rings,
+    activity:{pose:"stand",task:"walking",pos_moving:true},dwell:{w:16,h:17,counts}}]};
+}
+function node(tag,attrs={},parent=svg){
+  const n=document.createElementNS("http://www.w3.org/2000/svg",tag);
+  for(const [key,value] of Object.entries(attrs))n.setAttribute(key,value);
+  parent.append(n);return n;
+}
+function tableCenter(o){
+  if(!/^T[0-9]+$/.test(o.name)||o.polygon.length!==24)return null;
+  const [right,y]=o.polygon[0],x=(right+o.polygon[12][0])/2;
+  return {x,y,r:right-x,name:o.name};
+}
+function tableAt(x,y){
+  for(const o of data.room.obstacles){
+    const t=tableCenter(o);
+    if(t&&Math.hypot(t.x-x,t.y-y)<t.r)return t;
+  }
+}
+function render(){
+  if(!data||drag||!svg.clientWidth||!svg.clientHeight)return;
+  const {room,poles,bands}=data, {width:w,height:h}=room;
+  const band=bands.find(b=>b.dev===(q.get("dev")||"arm-fab0"))||(!q.has("dev")||demo||bands[0]?.simulated?bands[0]:null);
+  const stale=Date.now()/1000-data.t>6, sim=band?.simulated||poles.some(p=>p.simulated);
+  const api=!demo&&new URL(source).pathname==="/api/map";
+  $("edit").hidden=!api;
+  $("empty").hidden=true;
+  $("label").textContent=[demo?"PREVIEW":sim?"SIMULATED":"",stale?"STALE":""].filter(Boolean).join(" · ");
+  $("name").textContent=room.name||"Room";
+  const rings=band?.rings||[], dwell=band?.dwell||data.dwell, activity=band?.activity;
+  $("heat").disabled=!dwell;
+  $("chips").replaceChildren();
+  function chip(value){if(value){const n=document.createElement("span");n.textContent=value;$("chips").append(n)}}
+  chip((band?.mode||"none").toUpperCase());chip(band?.dev);
+  if(rings.length>1&&!stale){
+    const nearest=rings.reduce((a,b)=>a.d<=b.d?a:b);
+    const pole=poles.find(p=>p.id===nearest.pole);
+    if(pole){
+      const t=tableAt(pole.x,pole.y);
+      chip("Closest estimate · "+(t?t.name+" / ":"")+pole.label);
+    }
+  }
+  if(band?.r!=null)chip("± "+band.r.toFixed(1)+" m");
+  const motion=m=>m==null?"":m?"moving around":"staying in place";
+  chip(motion(band?.moving));
+  if(activity){
+    chip(({stand:"standing",sit:"sitting",lie:"lying"})[activity.pose]);
+    chip(activity.task==="fast"?"running":activity.task);
+    chip(activity.act_lvl);chip(({hammer:"hammering",carry:"carrying a box"})[activity.work_task]);
+    if(activity.pos_moving!=null)chip("Band · "+motion(activity.pos_moving));
+  }
+  $("note").textContent=stale?"Stale snapshot · last known positions":!rings.length?"No band heard":
+    rings.length===1?"1 pole: distance only (ring)":rings.length===2?"2 poles: position may be mirrored":
+    heat&&dwell&&!dwell.counts.some(Boolean)?"Dwell starts when uncertainty is ≤ 2.5 m":"";
+  svg.replaceChildren();svg.setAttribute("viewBox","0 0 "+w+" "+h);
+  const unit=Math.max(w/svg.clientWidth,h/svg.clientHeight), font=Math.min(.036*w,12*unit);
+  const pts=a=>a.map(p=>p.join(",")).join(" ");
+  function label(x,y,str,anchor="middle",fill="#c5d0df"){
+    const n=node("text",{x,y,fill,"text-anchor":anchor,"font-size":font});n.textContent=str;return n;
+  }
+  const im=room.image;
+  if(im&&/^[\w .-]+\.(png|jpe?g|webp)$/i.test(im.src)){
+    const url=new URL(im.src,source||location.href);
+    if(source&&new URL(source).searchParams.has("token"))url.search=new URL(source).search;
+    node("image",{href:url.href,x:im.x,y:im.y,width:im.width,height:im.height,opacity:im.opacity,preserveAspectRatio:"none"});
+  }
+  node("polygon",{points:pts(room.outline),fill:"none",stroke:"#637286","stroke-width":2});
+  const grid=node("pattern",{id:"grid",width:1,height:1,patternUnits:"userSpaceOnUse"},node("defs"));
+  node("path",{d:"M0 1V0H1",fill:"none",stroke:"#ffffff16"},grid);
+  node("polygon",{points:pts(room.outline),fill:"url(#grid)"});
+  const colors={work:"#58a6ff",rest:"#2fe0b5",storage:"#a794ed",hazard:"#ff664e",walkway:"#becddd",other:"#acb6c8"};
+  for(const z of room.zones){
+    const color=colors[z.kind],p=z.polygon;
+    node("polygon",{points:pts(p),fill:color,"fill-opacity":.08,stroke:color,"stroke-opacity":.32});
+    const x=p.reduce((a,v)=>a+v[0],0)/p.length,y=p.reduce((a,v)=>a+v[1],0)/p.length;
+    if(!["Team tables","Teams"].includes(z.name)){
+      const n=label(x,y+font*.3,z.name,"middle",color);
+      if(["Aisle","Seating","Passage"].includes(z.name))n.setAttribute("transform","rotate(-90 "+x+" "+y+")");
+    }
+  }
+  for(const o of room.obstacles){
+    const pillar=o.name.toLowerCase().includes("column");
+    const center=tableCenter(o);
+    if(center){
+      const {x,y,r}=center;
+      const table=node("g",{"data-table":o.name});
+      for(let i=0;i<6;i++){
+        node("rect",{x:x-.27,y:y-1.34,width:.54,height:.36,rx:.11,fill:"#465469",
+          transform:"rotate("+(i*60+30)+" "+x+" "+y+")"},table);
+      }
+      node("circle",{cx:x,cy:y,r,fill:"#253448",stroke:"#566c86"},table);
+      if(!poles.some(p=>{const at=draft[p.id]||p;return at.x!=null&&Math.hypot(at.x-x,at.y-y)<r}))
+        label(x,y+font*.35,o.name,"middle","#ced9ea");
+      continue;
+    }
+    const n=node("polygon",{points:pts(o.polygon),fill:pillar?"#56616d":o.name==="Screen"?"#80acda":o.name==="Flip chart"?"#91a4b6":"#283341",stroke:pillar?"#98a0aa":"#506174","stroke-linejoin":"round","stroke-width":2});
+    node("title",{},n).textContent=o.name;
+  }
+  for(const wall of room.walls)node("polyline",{points:pts(wall),stroke:"#85919e","stroke-width":4});
+  for(const {at:[x,y],width} of room.doors){
+    const vertical=x===0||x===w;
+    node("line",{x1:x,y1:y,x2:x+(vertical?0:width),y2:y+(vertical?width:0),stroke:"#ffc233","stroke-width":5});
+  }
+  if(heat&&dwell){
+    const max=Math.max(1,...dwell.counts);
+    dwell.counts.forEach((n,i)=>{if(n)node("rect",{x:i%dwell.w,y:Math.floor(i/dwell.w),width:1,height:1,rx:.06,
+      fill:n/max>.65?"#ff713d":"#ffca4e",opacity:.15+.62*n/max})});
+  }
+  for(const ring of rings){
+    const p=poles.find(p=>p.id===ring.pole);
+    if(p&&!editing)node("circle",{cx:p.x,cy:p.y,r:ring.d,stroke:"#58a6ff","stroke-dasharray":"5 5",opacity:.7,fill:"none"});
+  }
+  const trail=band?.trail||[];
+  if(!editing){
+    for(let i=1;i<trail.length;i++)if(trail[i-1][2]-trail[i][2]<2)
+      node("polyline",{points:pts([trail[i-1].slice(0,2),trail[i].slice(0,2)]),stroke:"#83c2ff","stroke-width":3,
+        "stroke-linecap":"round",opacity:.85*(1+i*-1/trail.length)});
+    if(band?.mode==="2d"){
+      const center={cx:band.x,cy:band.y};
+      node("circle",{...center,r:band.r,fill:"#58a6ff","fill-opacity":.14,stroke:"#89c4ff","stroke-opacity":.72});
+      node("circle",{...center,r:9*unit,fill:"#fff",stroke:"#208de8","stroke-width":4});
+    }
+  }
+  $("unplaced").replaceChildren();
+  for(const pole of poles){
+    const p=Object.hasOwn(draft,pole.id)?draft[pole.id]:pole;
+    if(p.x==null||editing){
+      const el=document.createElement(editing?"button":"span");
+      el.textContent=(p.x==null?"Unplaced · ":"")+pole.label;
+      if(editing){el.setAttribute("aria-pressed",selected===pole.id);el.onclick=()=>{selected=pole.id;render()}}
+      $("unplaced").append(el);
+    }
+    if(p.x==null)continue;
+    const {x,y}=p, color=pole.online?"#2fe0b5":"#858996";
+    const g=node("g",{"data-pole":pole.id,transform:"translate("+x+" "+y+")"});
+    node("circle",{r:17*unit,fill:"transparent"},g);
+    node("circle",{r:8*unit,fill:"#0b1018",stroke:selected===pole.id?"white":color,"stroke-width":2},g);
+    node("circle",{r:3*unit,fill:color},g);
+    const ring=rings.find(r=>r.pole===pole.id);
+    const anchor=x<w*.18?"start":x>w*.82?"end":"middle";
+    const ty=(y<h*.5 ? y>font*3.6 : y>h-font*3.6) ? y-font*2.55 : y+font*2.3;
+    const table=tableAt(x,y);
+    label(x,ty,(table?table.name+" · ":"")+pole.label,anchor,color);
+    label(x,ty+font*1.23,(ring?ring.d.toFixed(1)+" m · ":"")+(pole.age_s==null?"offline":Math.round(pole.age_s)+" s"),anchor);
+  }
+}
+
+
+function edit(on){
+  editing=on;selected="";draft={};$("message").textContent="";
+  $("editPanel").hidden=!on;$("controls").hidden=!on;$("login").hidden=true;
+  document.body.classList.toggle("editing",on);render();
+}
+$("heat").onclick=()=>{heat=!heat;$("heat").setAttribute("aria-pressed",heat);render()};
+$("edit").onclick=()=>{
+  if(editing||!$("editPanel").hidden)return edit(false);
+  try{token=sessionStorage.getItem(editKey(source))||""}catch{}
+  if(token)return edit(true);
+  $("editPanel").hidden=false;$("login").hidden=false;$("secret").focus();
+};
+$("login").onsubmit=e=>{
+  e.preventDefault();token=$("secret").value;$("secret").value="";
+  try{sessionStorage.setItem(editKey(source),token)}catch{}
+  edit(true);
+};
+$("cancel").onclick=()=>edit(false);
+function place(id,x,y){
+  const p=data.poles.find(p=>p.id===id);
+  draft[id]={label:p.label,x:+x.toFixed(2),y:+y.toFixed(2)};
+}
+$("fit").onclick=()=>{
+  const [ab,ac,bc]=["ab","ac","bc"].map(k=>Number($(k).value));
+  const x=(ab*ab+ac*ac-bc*bc)/(2*ab),y=Math.sqrt(ac*ac-x*x);
+  const dx=(data.room.width-Math.max(ab,x)-Math.min(0,x))/2,dy=(data.room.height-y)/2;
+  if(!(ab>0&&ac>0&&bc>0&&y>.1&&dx+Math.min(0,x)>=0&&dy>=0)){
+    $("message").textContent="Check distances. The triangle must fit inside this room.";return;
+  }
+  place("main",dx,dy);place("pc-2",dx+ab,dy);place("phone-1",dx+x,dy+y);
+  $("message").textContent="Review the triangle, then save.";render();
+};
+svg.onpointerdown=e=>{
+  if(!editing)return;
+  const id=e.target.closest("[data-pole]")?.dataset.pole||selected;
+  if(!id)return;
+  drag=id;svg.setPointerCapture(e.pointerId);
+};
+function move(e){
+  const pt=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  let x=Math.max(0,Math.min(data.room.width,pt.x)),y=Math.max(0,Math.min(data.room.height,pt.y));
+  const table=tableAt(x,y);
+  if(table){x=table.x;y=table.y}
+  svg.querySelector('[data-pole="'+CSS.escape(drag)+'"]')?.setAttribute("transform","translate("+x+" "+y+")");
+  return [x,y];
+}
+svg.onpointermove=e=>{if(drag)move(e)};
+svg.onpointerup=e=>{if(drag){place(drag,...move(e));drag=null;selected="";render()}};
+svg.onpointercancel=()=>{drag=null;render()};
+$("save").onclick=async()=>{
+  if(!editing||!token||!source)return;
+  if(!Object.keys(draft).length){$("message").textContent="Move a pole first.";return;}
+  $("save").disabled=true;
+  try{
+    const r=await fetch(new URL("/api/room",source),{method:"POST",headers:{"Content-Type":"application/json"},
+      redirect:"error",body:JSON.stringify({token,poles:draft}),signal:AbortSignal.timeout(2000)});
+    if(r.status===403){
+      try{sessionStorage.removeItem(editKey(source))}catch{}
+      token="";$("login").hidden=false;$("controls").hidden=true;editing=false;
+      throw Error("Check the startup token.");
+    }
+    const j=await r.json();if(!j.ok)throw Error(j.error);
+    data.room=j.room;for(const p of data.poles)if(Object.hasOwn(draft,p.id))Object.assign(p,draft[p.id],{placed:true});
+    edit(false);
+  }catch(e){$("message").textContent=e.message}finally{$("save").disabled=false}
+};
+let first=true,busy=false;
+async function poll(){
+  if(!svg.clientWidth||busy||editing||!$("editPanel").hidden||document.hidden)return;
+  busy=true;
+  try{
+    let next=null;
+    if(demo)next=preview();
+    else for(const url of urls){
+      try{
+        const r=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(2000),redirect:"error"});
+        if(!r.ok)continue;
+        const m=await r.json();if(!m.room||!m.poles||!m.bands)continue;
+        next=m;source=url;break;
+      }catch{}
+    }
+    if(editing||!$("editPanel").hidden)return;
+    data=next;
+    if(!data){
+      $("empty").hidden=false;$("edit").hidden=true;$("name").textContent="Map offline";
+      for(const id of ["plan","label","note","chips","unplaced"])$(id).replaceChildren();
+      $("heat").disabled=true;return;
+    }
+    $("triangle").hidden=!["main","pc-2","phone-1"].every(id=>data.poles.some(p=>p.id===id));
+    if(first&&token&&!demo&&source===urls[0]&&new URL(source).pathname==="/api/map")edit(true);
+    first=false;render();
+  }finally{busy=false}
+}
+new ResizeObserver(render).observe(svg);
+document.addEventListener("visibilitychange",poll);poll();setInterval(poll,1000);
+</script></body></html>

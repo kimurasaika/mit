@@ -269,7 +269,7 @@ class ArmbandApp {
   void workImu(float ax, float ay, float az, uint32_t now);  // every calibrated IMU sample
   void workTick(uint32_t now);                               // 1 Hz: recording timeout
   void recCommand(bool on, int ttlS, uint32_t now);          // cmd imu_rec
-  void posCommand(float d, uint32_t now);                    // cmd pos (tag distance, work_task.h)
+  void posCommand(float x, float y, uint32_t now);                    // cmd pos (tag distance, work_task.h)
   const char* actTag() const;  // OLED activity row end: HAM / BOX / STD / SIT / LIE / ?, nullptr = none
   WorkTaskDetector wt_;
   PosMotion posm_;                      // cmd pos: is the wearer walking somewhere?

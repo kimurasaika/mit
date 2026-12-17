@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SafeFlow · Phone pole</title>
+<style>
+body{margin:0 auto;max-width:480px;background:#090a0d;color:#f4f5f7;padding:7vw;font:16px/1.5 system-ui;font-variant-numeric:tabular-nums}
+h1{font-size:24px}small{color:#2fe0b5;letter-spacing:.15em}section{background:#17181c;border-radius:22px;padding:22px;margin:24px 0}
+strong{display:block;font-size:clamp(46px,15vw,78px);letter-spacing:-.05em}button{font:inherit;font-weight:bold;padding:16px;border:0;border-radius:18px;width:100%;margin:6px 0;background:#2fe0b5;color:#071917}
+#cal{background:#22232a;color:white}button:disabled{opacity:.45}p{color:#bcc0cc;overflow-wrap:anywhere}#status{color:#ffc233}select{font:inherit;background:#17181c;color:white;padding:6px}
+</style></head><body>
+<small>SAFEFLOW / BLE</small><h1 id="name"></h1>
+<section><select id="dev" aria-label="Band"><option value="">Waiting for band</option></select>
+<strong id="distance">-- m</strong><div id="stats">No signal</div></section>
+<button id="start">Start</button><button id="cal" disabled>Calibrate at 1 m</button>
+<p id="notice" role="status"></p><p id="status"></p>
+<script>
+const $=id=>document.getElementById(id), q=new URLSearchParams(location.search);
+const pole=q.get("id")||"phone-1", label=q.get("label")||pole, token=q.get("token");
+q.delete("token"); history.replaceState(null,"","?"+q);
+window.addEventListener("pagehide",()=>{if(scan?.active)scan.stop();lock?.release()});
+$("name").textContent=label;
+let scan,lock,busy=false,cal=null;
+const samples=new Map(), key=dev=>"sf-pole-A-"+dev;
+const median=a=>{a.sort((x,y)=>x-y);return (a[(a.length-1)>>1]+a[a.length>>1])/2};
+const help="Use Android Chrome with Bluetooth, Location and Nearby devices enabled. Enable Experimental Web Platform features in chrome://flags and relaunch. Use HTTPS or, only on a trusted network, temporarily treat this exact origin as secure in Chrome flags: "+location.origin+". Restore the flags afterwards. A PC pole also works.";
+if(/iPhone|iPad|iPod/.test(navigator.userAgent)||!navigator.bluetooth?.requestLEScan||!token){
+  $("start").disabled=true;
+  $("notice").textContent=/iPhone|iPad|iPod/.test(navigator.userAgent)?"iPhone browsers have no Web Bluetooth: use a PC or an Android phone":!token?"Open the phone link printed by the map server.":help;
+}
+async function wake(){
+  if(scan?.active&&!document.hidden&&!lock){
+    try{lock=await navigator.wakeLock.request("screen");lock.addEventListener("release",()=>lock=null)}
+    catch{$("notice").textContent="Keep this tab visible and the screen awake."}
+  }
+}
+document.addEventListener("visibilitychange",wake);
+navigator.bluetooth?.addEventListener("advertisementreceived",e=>{
+  const dev=/^SF-([A-Za-z0-9][A-Za-z0-9_-]{0,23})$/.exec(e.name||e.device?.name)?.[1];
+  if(!dev||!Number.isFinite(e.rssi)||e.rssi>=0||e.rssi< -127||!scan?.active)return;
+  if(!samples.has(dev)){
+    if(samples.size>=16)return;
+    if(!samples.size)$("dev").replaceChildren();
+    samples.set(dev,[]); $("dev").add(new Option(dev,dev));
+  }
+  const now=performance.now();
+  samples.get(dev).push([now,e.rssi]);
+  if(cal?.dev===dev&&now<=cal.end)cal.values.push(e.rssi);
+});
+$("start").onclick=async()=>{
+  if(scan?.active){
+    scan.stop();lock?.release();cal=null;samples.clear();$("dev").replaceChildren(new Option("Waiting for band",""));
+    $("start").textContent="Start";$("cal").disabled=true;$("notice").textContent="Stopped";$("status").textContent="";
+    $("distance").textContent="-- m";$("stats").textContent="No signal";return;
+  }
+  try{
+    scan=await navigator.bluetooth.requestLEScan({filters:[{namePrefix:"SF-"}],keepRepeatedDevices:true});
+    $("start").textContent="Stop";$("notice").textContent="Scanning · keep this page visible";await wake();
+  }catch(e){$("notice").textContent=e.name+" · "+help}
+};
+$("cal").onclick=()=>{cal={dev:$("dev").value,values:[],end:performance.now()+10000};$("cal").disabled=true};
+setInterval(async()=>{
+  if(!scan?.active)return;
+  const now=performance.now(), readings=[];
+  if(cal){
+    $("notice").textContent="Hold "+cal.dev+" at 1 m · "+Math.ceil((cal.end-now)/1000)+" s";
+    if(now>=cal.end){
+      if(cal.values.length){
+        try{localStorage.setItem(key(cal.dev),median(cal.values));$("notice").textContent="Calibration saved for "+cal.dev}
+        catch{$("notice").textContent="Browser storage unavailable"}
+      }else $("notice").textContent="No calibration samples. Try again.";
+      cal=null;
+    }
+  }
+  for(const [dev,list] of samples){
+    while(list.length&&list[0][0]<now-5000)list.shift();
+    if(!list.length)continue;
+    let saved=null;try{saved=localStorage.getItem(key(dev))}catch{}
+    const A=Number(saved??-59),rssi=median(list.map(p=>p[1]));
+    readings.push({dev,A,rssi,nexp:2.2,n:list.length,d:Math.min(200,10**((A-rssi)/22)),calibrated:saved!==null});
+  }
+  const r=readings.find(r=>r.dev===$("dev").value);
+  $("cal").disabled=!!cal||!r;
+  $("distance").textContent=r?r.d.toFixed(2)+" m":"-- m";
+  $("stats").textContent=r?r.rssi+" dBm · "+(r.n/5).toFixed(1)+" adv/s · "+(r.calibrated?"calibrated":"default"):"No signal";
+  if(busy)return;
+  busy=true;
+  try{
+    const res=await fetch("/api/report",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({v:1,pole,label,kind:"phone",token,readings}),signal:AbortSignal.timeout(2000)});
+    const result=await res.json();
+    $("status").textContent=!res.ok?"Report refused · "+result.error:result.placed?"Connected · placed":"Connected · not placed yet";
+  }catch{$("status").textContent="Map server unreachable"}finally{busy=false}
+},1000);
+</script></body></html>

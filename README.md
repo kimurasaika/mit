@@ -1,5 +1,7 @@
 # SafeFlow dashboards
 
+**[Join the BLE live map](armband-system/docs/LIVE-MAP.md)** with a laptop or Android phone. Includes the three-receiver setup and simulation.
+
 **New here? Read [`docs/HOW-IT-WORKS.md`](docs/HOW-IT-WORKS.md)**: how the armband hardware, firmware, hub and dashboards (owner, worker, Grafana) work end to end, and how to run them.
 
 Prototype dashboards for the SafeFlow heat-safety armband (API v1).

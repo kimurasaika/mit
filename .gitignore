@@ -24,3 +24,6 @@ __pycache__/
 *.db-wal
 *.db-shm
 _scratch/
+
+# Opt-in live location snapshots
+judge-view/live/

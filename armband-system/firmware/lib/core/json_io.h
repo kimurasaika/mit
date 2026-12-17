@@ -158,6 +158,7 @@ struct Command {
   float amb = NAN, rh = NAN, globe = NAN, wbgt = NAN, hi = NAN;
   // pos: the tag's distance to the ranging pole (m, 0..200), from hub/tools/ble_range.py --mqtt
   float dist = NAN;
+  float posX = NAN, posY = NAN;  // both set for a 2-D command, preferred over dist
 };
 
 // Accepts {"v":1,"type":"cmd","cmd":"<name>",...} and also a raw site

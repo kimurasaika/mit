@@ -1962,15 +1962,13 @@ the arm vector's rhythm is then the step rate. Two vetoes on the hammer rule:
   -0.2..0 (synthetic). `gait` >= `WT_GAIT_MAX` (0.40) = never hammer. It cannot see steps
   with little arm swing (brisk walking 0.16, fast heavy steps -0.05): the arm's own swing
   is a pendulum near its natural rate, whose tangential and gravity parts nearly cancel.
-- *tag position*. `hub/tools/ble_range.py --mqtt` sends each band its BLE distance to the
-  laptop pole once a second (`cmd pos`, `d` in m). `PosMotion` keeps the last 10 s; the
-  wearer is `moving` when the medians of 3 consecutive distances spread >= `POS_MOVE_M`
-  (1.5 m) in `POS_WIN_MS` (10 s): one outlier cannot do it, standing still with +-0.8 m
-  BLE noise does not. No `cmd pos` for `POS_STALE_MS` (4 s) = unknown, and the IMU rules
-  alone decide. One pole sees only the distance: walking around it at the same radius looks
-  still, and a wearer hammering while the BLE reading jumps by more than 1.5 m (a body in
-  the way) loses the hammer for those windows. Telemetry carries only `pos_moving`, never
-  the distance (privacy rule).
+- *tag position*. One pole sends distance as `d`, represented by (d, 0). The map can
+  send (x, y) in metres, which detects walks at constant radius. Each second,
+  `PosMotion` takes component-wise medians of consecutive triples inside the last
+  10 s. The largest pairwise Euclidean separation of these points is the spread.
+  At 1.5 m or above, motion vetoes hammering. Fewer than three inputs or a gap
+  of 4 s means unknown. BLE reflections can cause false motion. For a single pole,
+  tangential motion can be missed. Only the three-state result leaves the band.
 
 | synthetic (60 s), raw windows | arm ac @ Hz | gait | IMU rules before | now | tag moving |
 |---|---|---|---|---|---|

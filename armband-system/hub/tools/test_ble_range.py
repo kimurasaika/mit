@@ -132,7 +132,8 @@ class RunTests(unittest.TestCase):
         self.assertIn("model A -61.0 dBm at 1 m", text)
         code, text = self.go(["--calibrate", "4.0", "--secs", "6", "--dev", "arm-fab0"], 4.0, a=-61.0, n=2.4)
         self.assertEqual(code, 0, text)
-        c = json.load(open(self.cal))["arm-fab0"]
+        with open(self.cal) as f:
+            c = json.load(f)["arm-fab0"]
         self.assertAlmostEqual(c["n"], 2.4, delta=0.1)
         self.assertEqual(len(c["points"]), 2)
         code, text = self.go(["--truth", "2.5", "--secs", "4", "--dev", "arm-fab0"], 2.5, a=-61.0, n=2.4)
@@ -278,6 +279,63 @@ class RunTests(unittest.TestCase):
             br.parse_args(["--truth", "0"])
         with self.assertRaises(SystemExit):
             br.parse_args(["--window", "0"])
+
+
+class PoleTests(unittest.TestCase):
+    def test_reporting(self):
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        rows = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                rows.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"placed":false}')
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        clock = Clock()
+        scanner, tick = make_scanner(lambda t, cb: cb("arm-fab0", -62, None, "SF-arm-fab0"), clock)
+
+        async def sleep(dt):
+            await tick(dt)
+            await asyncio.sleep(.012)
+
+        a = br.parse_args(["--pole", "pc-2", "--label", "Laptop", "--token", "test-value",
+                           "--report", "http://127.0.0.1:%s" % server.server_port, "--secs", "3.1",
+                           "--cal", "missing", "--every", ".2", "--quiet"])
+        out = io.StringIO()
+        try:
+            self.assertEqual(asyncio.run(br.run(a, scanner, clock, out, sleep)), 0)
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(out.getvalue().count("place this pole"), 1)
+        self.assertEqual(rows[0], dict(v=1, token="test-value", kind="pc", pole="pc-2", label="Laptop",
+                                      readings=[dict(dev="arm-fab0", rssi=-62, d=br.distance(-62), n=10,
+                                                     A=br.DEFAULT_A, nexp=br.DEFAULT_N, calibrated=False)]))
+        # No listener, no band. The scanner must continue beyond the old 12 second limit.
+        a.secs = 15
+        scanner, tick = make_scanner(lambda t, cb: None, clock)
+        self.assertEqual(asyncio.run(br.run(a, scanner, clock, out, tick)), 0)
+
+    def test_private_prompt(self):
+        from unittest.mock import patch
+        with patch("getpass.getpass", return_value="test-value") as prompt:
+            args = br.parse_args(["--report", "http://localhost:8098", "--pole", "pc-2", "--token", "-"])
+        self.assertEqual(args.token, "test-value")
+        prompt.assert_called_once()
+
+    def test_requires_id_and_token(self):
+        for extra in (["--token", "abc"], ["--pole", "pc"]):
+            with self.assertRaises(SystemExit):
+                br.parse_args(["--report", "http://localhost"] + extra)
 
 
 if __name__ == "__main__":

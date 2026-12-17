@@ -62,16 +62,12 @@ void ArmbandApp::workTick(uint32_t now) {
   }
 }
 
-void ArmbandApp::posCommand(float d, uint32_t now) {
-  posm_.push(d, now);
+void ArmbandApp::posCommand(float x, float y, uint32_t now) {
+  posm_.push(x, y, now);
   const int8_t m = posm_.moving(now);
   if (m == posPrev_) return;
   posPrev_ = m;
-  char t[96];
-  const float s = posm_.spread(now);
-  snprintf(t, sizeof(t), "pos: %s (tag %.1f m, spread %.1f m in %lu s)", m == 1 ? "moving" : m == 0 ? "staying" : "unknown",
-           (double)d, isfinite(s) ? (double)s : 0.0, (unsigned long)(POS_WIN_MS / 1000));
-  log(t);
+  log(m == 1 ? "pos: moving" : m == 0 ? "pos: staying" : "pos: unknown");
 }
 
 void ArmbandApp::recCommand(bool on, int ttlS, uint32_t now) {
