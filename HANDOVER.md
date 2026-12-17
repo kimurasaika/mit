@@ -25,7 +25,7 @@ that grows as the crew walks (no GPS), and co-workers who come to help after a f
 | Band board (XIAO ESP32-S3, accel, air temp/humidity, light, buzzer, button, OLED) | REAL, on the desk (arm-fab0) |
 | Fall detection (teammate tree + FallFlow countdown/help), activity level, heat index | REAL firmware on the board |
 | Wi-Fi/MQTT to hub, dashboard, hub -> band `vibrate` commands | REAL (tested on PC hotspot and on the venue Wi-Fi 12-16 night, band on a power bank, no USB) |
-| Heart rate (PPG), skin temp | NOT YET: sensors still shipping (unverified if arrived) |
+| Heart rate (PPG), skin temp | Skin temp REAL (NTC on D8). MAX30102 + vibration motor arrived 12-17, firmware env `armband_kit` ready; not yet tested on the board |
 | Core temperature, WBGT | ESTIMATED by a model, never measured. Label "ESTIMATED" |
 | UWB ranging, worker positions, machines, crew of 16, site map, help walk | SIMULATED (proxsim). No UWB hardware |
 | Band drives one 3D worker's speed (LIVE DATA) | REAL band `act` -> simulated position |
@@ -65,17 +65,21 @@ Research folders (one line each):
 | Expansion board UI | OLED 0x3C, buzzer A3/GPIO4, user button D1/GPIO2 (active low). On by default in env `armband_s3` (`SAFEDOR_EXPANSION_UI`) |
 | Fitted sensors | Grove LIS3DHTR accel (0x19), Grove DHT20 air temp/humidity (0x38), Grove Light Sensor v1.2 on A0/D0 (GPIO1) |
 | Antenna | U.FL antenna MUST be on. Venue AP read -92 dBm without it (join failed: `wifi retry (status 1)`), -55 to -61 dBm with it |
-| Still shipping (as of 12-16; check on arrival) | MAX30102 (PPG heart rate), MAX30205 (skin temp), coin vibration motor, LiPo 500 mAh (arrival on 12-17 unverified) |
-| Motor plan | Motor goes on the UART Grove port D7 = GPIO44 through a transistor + diode. Never D6/GPIO43 (boot log twitches it). Check which wire is D7 with a meter |
+| Skin temp | NTC 100 kOhm on D8 = GPIO7 (`-DPIN_THERM_ADC=7`), 100 kOhm to GND |
+| Arrived 12-17 | MAX30102 (PPG heart rate, I2C 0x57, jumper wires to D4/D5/3V3/GND) and a vibration motor (exact type unknown: 3-pin module, bare coin motor or Grove; all are pin HIGH = vibrate). Code was already there; envs `armband_kit` / `bringup_kit` (12-17) have every kit pin built in. Wiring per motor type: `armband-system/docs/WIRING.md` "Kit band with every part". NOT yet tried on the board with these two parts |
+| Still shipping | MAX30205 (skin temp; the NTC on D8 replaces it), LiPo 500 mAh |
+| Motor | UART Grove port D7 = GPIO44. Bare coin motor: through a transistor + diode. Never D6/GPIO43 (boot log twitches it). Check which wire is D7 with a meter |
 | Power | Runs wireless from a USB power bank (seen 12-16 21:20: reboots on the swap, rejoins Wi-Fi + MQTT by itself) |
 | Unknown | An I2C device at 0x6B is not identified |
 
-Standard flash (current light-sensor kit). Never build inside the shared `armband-system/firmware/.pio`:
+Standard flash (kit band with every part: light A0/D0, NTC D8, motor D7, MAX30102 on I2C; pins in
+`platformio.ini` `[kit_pins]`, no flags line). Never build inside the shared `armband-system/firmware/.pio`:
 copy `firmware/` to a scratch folder first, build and flash from there, delete the copy after.
 
 ```powershell
-$env:PLATFORMIO_BUILD_FLAGS = "-DPIN_VIBRATOR=44 -DPIN_FAN_PWM=44 -DPIN_BAT_ADC=3 -DPIN_LIGHT_ADC=1"
-& "C:/Users/User/.platformio/penv/Scripts/pio.exe" run -e armband_s3 -t upload --upload-port COM8   # run in the scratch copy
+Remove-Item Env:PLATFORMIO_BUILD_FLAGS -ErrorAction SilentlyContinue
+& "C:/Users/User/.platformio/penv/Scripts/pio.exe" run -e bringup_kit -t upload --upload-port COM8   # wiring check first (scratch copy)
+& "C:/Users/User/.platformio/penv/Scripts/pio.exe" run -e armband_kit -t upload --upload-port COM8   # then the band
 ```
 
 Close the hub `--serial` and any serial monitor first (they hold COM8).
@@ -159,7 +163,7 @@ Construction scene live demo (commit `e02839b`, details in `proximity-3d/SANDBOX
 | Firmware | Flash the current tree (scratch copy, flags in section 3): it adds the D1 OK button. Then check by hand: buzzer sound, OLED "Button: OK", a click in check/countdown cancels, a click on a heat / hub vibrate alarm silences it (same level: heat 5 min, SLOW 30 s, STOP 5 s; higher level sounds at once), HELP clears ONLY with a fresh 3 s hold (owner decision: a bump must not clear HELP) |
 | Firmware | FallFlow safety fixes NOT done, NOT approved by owner: faints/slow collapse missed (1/10), fall then walk away still sends HELP, writhing cancelled as "moved" (4/5), single jump = false HELP (5/5). Files `lib/core/fall_flow.*`, `motion.*` |
 | Firmware | Real-board fall tests before the demo: staged crash-mat fall (caught 1/5 in mock), pillow drop, jump down a step |
-| Firmware | When parts arrive: motor on D7 (GPIO44), PPG + skin temp; send each wearer's `profile` (resting HR 5 min seated, age) |
+| Firmware | Wire the MAX30102 + motor (WIRING.md "Kit band with every part"), flash `bringup_kit` (scan shows 0x57, `HR` after 10-15 s still, `v` buzzes), then `armband_kit`; send each wearer's `profile` (resting HR 5 min seated, age) |
 | Firmware | Calibrate `SUN_MV_ON` / `SUN_MV_OFF` outdoors (defaults 1900 / 1700 mV) |
 | proximity-3d | Try the construction live drive with the real band (walk + real fall); tune the band speed cut points on a walking wearer; fix head label "arm-02" vs arm-fab0; follow cam hides feet under toolbar at 1536x639. Known: the card's machine GO/STOP follows each machine's worst worker (can say GO while a helper is near) |
 | Presentation | Owner answers storyboard questions; build `?present=story`; render an mp4 backup; slides; rehearse |

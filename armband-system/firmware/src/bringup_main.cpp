@@ -14,6 +14,7 @@
 //    lib/core PpgHr so the MAX30102 LED current can be tuned on the upper arm.
 //    With -DPIN_LIGHT_ADC=<gpio> also the Grove light sensor (relative mV). When
 //    that pin is the motor/fan pin, the motor and fan tests are switched off.
+//    With -DPIN_THERM_ADC=<gpio> also the NTC skin thermistor (env bringup_kit: D8).
 //    With -DPIN_BUTTON=<gpio> also "BTN pressed/released".
 // Keys (type in the monitor, then Enter): v vibrate, b beep, f fan ramp, s rescan,
 // w Wi-Fi/MQTT test, p pause/resume printing, h help.
@@ -41,6 +42,7 @@
 #include "drivers/net_link.h"
 #include "drivers/oled_ssd1306.h"
 #include "drivers/sht31_ambient.h"
+#include "drivers/therm_adc.h"
 #include "motion.h"
 #include "ppg_hr.h"
 #include "sensor_pick.h"
@@ -54,6 +56,9 @@ drv::EspClock g_clock;
 drv::NetLink g_net;
 drv::Max30102Ppg g_ppg(Wire);
 drv::Max30205Temp g_skin(Wire, I2C_ADDR_MAX30205);
+#if PIN_THERM_ADC >= 0
+drv::AdcThermistor g_therm(PIN_THERM_ADC);  // NTC skin temp (the armband uses it instead of the MAX30205)
+#endif
 drv::Mpu6050Imu g_mpu(Wire, I2C_ADDR_MPU6050);
 drv::Lis3dhImu g_lis(Wire, I2C_ADDR_LIS3DH);
 core::PickImu g_imu(g_mpu, "MPU6050", g_lis, "LIS3DH");  // same choice as the armband
@@ -162,6 +167,10 @@ void startDrivers() {
     Serial.println("  DHT20     OK at 0x38 (first measurement CRC good)");
   else
     Serial.printf("  AIR       FAIL: no SHT31 at 0x44/0x45 and no DHT20 at 0x38 (DHT20: %s)\n", g_dht.lastError());
+#if PIN_THERM_ADC >= 0
+  Serial.printf("  NTC       %s on GPIO%d\n", g_therm.begin() ? "OK" : "FAIL: open or shorted (100 kOhm to GND fitted?)",
+                PIN_THERM_ADC);
+#endif
   if (PIN_LIGHT_ADC >= 0)
     Serial.printf("  LIGHT     analog on GPIO%d%s\n", PIN_LIGHT_ADC,
                   kLightOnMotorPin || kLightOnFanPin ? " (same pin as the motor/fan: those tests are off)" : "");
@@ -349,6 +358,15 @@ void printReadings(uint32_t now) {
     else
       Serial.println("  AIR    read failed");
   }
+#if PIN_THERM_ADC >= 0
+  {
+    float c;
+    if (g_therm.read(c))
+      Serial.printf("  NTC    GPIO%d %.2f C  (room air, ~32-35 C taped to skin)\n", PIN_THERM_ADC, (double)c);
+    else
+      Serial.printf("  NTC    GPIO%d open or shorted\n", PIN_THERM_ADC);
+  }
+#endif
 #if PIN_LIGHT_ADC >= 0
   {
     const uint32_t mv = analogReadMilliVolts(PIN_LIGHT_ADC);

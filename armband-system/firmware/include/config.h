@@ -985,6 +985,19 @@
 #if PIN_LIGHT_ADC >= 0 && (PIN_LIGHT_ADC == PIN_I2C_SDA || PIN_LIGHT_ADC == PIN_I2C_SCL || PIN_LIGHT_ADC == PIN_ONEWIRE)
 #error "PIN_LIGHT_ADC is also an I2C or OneWire pin: move one of them"
 #endif
+// The NTC skin thermistor (drivers/therm_adc.h) is analog too: an ADC1 pin of its own.
+#if PIN_THERM_ADC >= 0 && defined(SAFEDOR_BOARD_XIAO_S3) && (PIN_THERM_ADC < 1 || PIN_THERM_ADC > 10)
+#error "PIN_THERM_ADC must be an ADC1 pin on the S3 (GPIO1-10); the kit band uses D8 = GPIO7"
+#endif
+#if PIN_THERM_ADC >= 0 && !defined(SAFEDOR_BOARD_XIAO_S3) && PIN_THERM_ADC > 4
+#error "PIN_THERM_ADC must be an ADC1 pin on the C3 (GPIO0-4)"
+#endif
+#if PIN_THERM_ADC >= 0 &&                                                                              \
+    (PIN_THERM_ADC == PIN_I2C_SDA || PIN_THERM_ADC == PIN_I2C_SCL || PIN_THERM_ADC == PIN_ONEWIRE ||   \
+     PIN_THERM_ADC == PIN_VIBRATOR || PIN_THERM_ADC == PIN_FAN_PWM || PIN_THERM_ADC == PIN_BAT_ADC ||   \
+     PIN_THERM_ADC == PIN_LIGHT_ADC || PIN_THERM_ADC == PIN_BUZZER || PIN_THERM_ADC == PIN_BUTTON)
+#error "PIN_THERM_ADC is also an I2C, OneWire, motor/fan, battery, light, buzzer or button pin: move one of them"
+#endif
 #endif
 
 // ---- MAX30102 (PPG) ----

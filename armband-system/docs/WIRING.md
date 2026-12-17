@@ -93,6 +93,62 @@ all three cases). `config.h` stops the build with an `#error` on any pin clash.
 `bringup_s3` with the same flags also checks the buzzer, button and OLED. What the band does
 with them: ALGORITHMS.md section 15 and the fall flow in section 3.
 
+### Kit band with every part (2026-12-17): heart rate + vibration motor added
+
+The team band now carries the heart-rate sensor (MAX30102) and a vibration motor as well.
+Two envs have every kit pin built in, so no `PLATFORMIO_BUILD_FLAGS` line is needed
+(clear it first if your PowerShell window still has one: `Remove-Item Env:PLATFORMIO_BUILD_FLAGS`):
+
+```powershell
+cd firmware
+pio run -e bringup_kit -t upload    # wiring check: I2C scan, every reading once a second, motor keys
+pio device monitor                  # Ctrl+C to quit
+pio run -e armband_kit -t upload    # the band firmware
+```
+
+| Part | Where | Pin / address |
+|---|---|---|
+| MAX30102 heart rate (PPG) | jumper wires to the header sockets: VIN -> 3V3, GND -> GND, SDA -> D4, SCL -> D5 (INT not used) | I2C 0x57 |
+| Grove LIS3DHTR accelerometer, Grove DHT20 air | the two Grove I2C ports | 0x19, 0x38 |
+| OLED, buzzer, button | on the expansion board | 0x3C, A3 = GPIO4, D1 = GPIO2 |
+| Grove light sensor | A0/D0 Grove port | GPIO1 |
+| NTC skin thermistor (100 kOhm to GND) | header socket D8 | GPIO7 |
+| Vibration motor | UART Grove port, the D7 wire | GPIO44, HIGH = vibrate |
+| Battery check pin | D2 (keeps D0 for the light sensor) | GPIO3 |
+
+**Heart rate (MAX30102).** Code was already in the firmware (`src/drivers/max30102_ppg.*`,
+beat finder `lib/core/ppg_hr.*`); `armband_kit` starts it at boot.
+- Plug it in **before** power-on: the band looks for sensors once, at boot (reset after plugging in).
+- Purple module: read the 1.8 V pull-up caveat in section 3. Symptom: the scan finds
+  the other parts but not 0x57, or the bus hangs when it is plugged in.
+- Window flat on the skin of the upper arm, no gap, covered from outside light (black tape or foam).
+- `bringup_kit` prints `PPG ... on skin` and, after 10-15 s held still, `HR xx bpm`.
+  Compare with a pulse count at the wrist. No HR: raise the LED current with
+  `-DPPG_LED_AMPLITUDE=0x5F` (then `0x7F`); IR near 262143 (saturated): lower it or shade it.
+- On the band: telemetry `sensors.ppg` true, `hr` / `hr_q` / `hr_ok`. `hr` is `null` while
+  the arm moves a lot (`hr_ok` false): that is by design, a moving arm gives false beats.
+  Then measure resting HR (5 min seated) and send it in the dashboard Controls (`profile`).
+
+**Vibration motor.** Every common kind is driven the same way (pin HIGH = vibrate), so
+the firmware needs no change for the kind you have. Only the wiring differs:
+
+| What you have | Wire it |
+|---|---|
+| Module with 3 pins (VCC, GND, IN or SIG or S), motor on the board | IN -> D7 wire, VCC -> 3V3, GND -> GND. The module's own transistor carries the motor current |
+| Bare coin motor, 2 wires (red, blue) | Never straight to a pin: transistor + diode of section 4, with D7 (GPIO44) in place of D2 |
+| Grove Vibration Motor | Grove cable into the UART Grove port. Its signal is the yellow wire: it must land on D7 |
+
+- Which wire of the UART Grove port is D7: check with a meter first (section 1 above).
+  Never use D6 (GPIO43): the boot log would buzz the motor at every reset.
+- Module buzzes all the time and goes quiet on alerts: it is active-low. Add
+  `-DVIB_ACTIVE_HIGH=0` (for example `$env:PLATFORMIO_BUILD_FLAGS = "-DVIB_ACTIVE_HIGH=0"`, it adds to the env's flags).
+- A board with a blue trimmer and a metal can or spring (SW-420, 801S) is a vibration
+  **sensor**, not a motor: it cannot buzz and this firmware does not read it.
+- Test: in `bringup_kit` you feel 3 short pulses at boot, and `v` + Enter gives a 0.5 s pulse.
+  On the band: paste `{"v":1,"type":"cmd","cmd":"vibrate","pattern":"test"}` in the monitor,
+  or press **Vibrate** on the dashboard card. Boot log `motor: on`, status `io.vib` true.
+- The XIAO must not reset when the motor starts; if it does, add 100 uF across 3V3/GND near the motor.
+
 ## 2. Wiring per module (armband, XIAO ESP32-C3)
 
 | Module | Module pin | Goes to | Notes |
@@ -143,8 +199,12 @@ Check it once against a shaded reference thermometer.
 | 0x48 | MAX30205 (0x48..0x4F by A0-A2) | no |
 | 0x68 (0x69) | MPU6050 (AD0) | no |
 | 0x44 (0x45) | SHT31 (ADR) | no |
+| 0x19 (0x18) | LIS3DH, kit Grove accelerometer | no |
+| 0x38 | DHT20, kit Grove air sensor | no |
+| 0x3C / 0x51 | expansion board OLED / clock | no |
 
-No two parts share an address, so all four sit on the same two wires (D4/D5).
+No two parts share an address, so all of them sit on the same two wires (D4/D5).
+The kit band (MAX30102 + LIS3DH + DHT20 + OLED) has no clash either.
 
 - **Pull-ups.** Every breakout already has its own SDA/SCL pull-ups. Four modules in parallel
   give about 1.5-2.5 kOhm, which is fine at 3V3 and 400 kHz. Do not add more. With long or
