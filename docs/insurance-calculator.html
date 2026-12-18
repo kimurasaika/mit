@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SafeFlow — Insurance Saving Calculator</title>
+  <style>
+    :root {
+      --bg: #f6f8fa;
+      --card: #ffffff;
+      --border: #d8dee4;
+      --text: #1f2328;
+      --muted: #656d76;
+      --accent: #0969da;
+      --accent-soft: #eef5ff;
+      --green-bg: #dafbe1;
+      --green-text: #116329;
+      --green-border: #82e596;
+      --amber-bg: #fff8c5;
+      --amber-text: #7d4e00;
+      --amber-border: #ebd06a;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      font-size: 14px;
+    }
+
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 16px 40px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 22px;
+      line-height: 1.2;
+    }
+
+    header p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .btn-reset {
+      appearance: none;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .btn-reset:hover { background: #f0f3f6; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 15px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #eaeef2;
+    }
+
+    .field {
+      margin-bottom: 12px;
+    }
+
+    .field:last-child { margin-bottom: 0; }
+
+    .field-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    label {
+      font-weight: 500;
+      font-size: 13px;
+    }
+
+    input[type="number"] {
+      width: 118px;
+      flex-shrink: 0;
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 14px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      background: #fff;
+      color: var(--text);
+    }
+
+    input[type="number"]:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: -1px;
+      border-color: var(--accent);
+    }
+
+    .range-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 6px;
+    }
+
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+      margin: 0;
+    }
+
+    .hint {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .hero {
+      background: var(--accent-soft);
+      border: 1px solid #b6d4fe;
+      border-radius: 10px;
+      padding: 18px 16px;
+      margin-bottom: 16px;
+    }
+
+    .hero-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: #0a4d9e;
+    }
+
+    .hero-value {
+      font-size: 32px;
+      font-weight: 700;
+      line-height: 1.15;
+      margin: 4px 0;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+
+    .hero-sub {
+      font-size: 14px;
+      color: #243b53;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .roi-box {
+      display: none;
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      font-weight: 600;
+      font-size: 14px;
+      border: 1px solid transparent;
+    }
+
+    .roi-box.green {
+      display: block;
+      background: var(--green-bg);
+      color: var(--green-text);
+      border-color: var(--green-border);
+    }
+
+    .roi-box.amber {
+      display: block;
+      background: var(--amber-bg);
+      color: var(--amber-text);
+      border-color: var(--amber-border);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+    }
+
+    th, td {
+      padding: 7px 6px;
+      border-bottom: 1px solid #eaeef2;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    th.num, td.num {
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    tr.total td {
+      font-weight: 700;
+      border-top: 2px solid var(--border);
+      border-bottom: none;
+      padding-top: 9px;
+    }
+
+    tr.sub td {
+      color: var(--muted);
+    }
+
+    .ceiling-box {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: #f6f8fa;
+      border: 1px solid #eaeef2;
+      border-radius: 8px;
+      padding: 12px;
+      margin-top: 4px;
+    }
+
+    .ceiling-vals {
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+
+    .formulas {
+      margin: 0;
+      padding: 10px 12px;
+      background: #f6f8fa;
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #24292f;
+      line-height: 1.5;
+    }
+
+    footer {
+      margin-top: 20px;
+      padding: 16px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    footer h3 {
+      margin: 0 0 8px;
+      font-size: 14px;
+      color: var(--text);
+    }
+
+    footer ul {
+      margin: 0 0 12px;
+      padding-left: 18px;
+    }
+
+    footer li { margin-bottom: 4px; }
+
+    .sources {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    @media (max-width: 820px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 440px) {
+      .wrap { padding: 14px 10px 32px; }
+      .card { padding: 12px; }
+      input[type="number"] { width: 96px; font-size: 13px; }
+      .hero-value { font-size: 26px; }
+      table { font-size: 12px; }
+      th, td { padding: 6px 4px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>SafeFlow Insurance Saving Calculator</h1>
+        <p>Estimate annual insurance savings per worker (THB) from reducing heat-related accidents in Thailand.</p>
+      </div>
+      <button type="button" class="btn-reset" id="resetBtn">Reset to defaults</button>
+    </header>
+
+    <div class="grid">
+      <!-- LEFT: INPUTS -->
+      <section aria-label="Inputs">
+        <div class="card">
+          <h2>Company</h2>
+          <div class="field">
+            <div class="field-top">
+              <label for="workers">Number of workers</label>
+              <input type="number" id="workers" min="0" step="1" value="100">
+            </div>
+          </div>
+          <div class="field">
+            <div class="field-top">
+              <label for="wageMonth">Avg monthly wage (THB)</label>
+              <input type="number" id="wageMonth" min="0" step="100" value="10000">
+            </div>
+            <div class="hint">assumption</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Workmen's Compensation Fund (Thailand)</h2>
+          <div class="field">
+            <div class="field-top">
+              <label for="wcRate">Contribution rate (% of wages)</label>
+              <input type="number" id="wcRate" min="0" max="100" step="0.1" value="1.0">
+            </div>
+            <div class="hint">construction = 1.0% (MOL, 1 source); range 0.2–1.0%</div>
+          </div>
+          <div class="field">
+            <div class="field-top">
+              <label for="wageCap">Wage cap per worker per year (THB)</label>
+              <input type="number" id="wageCap" min="0" step="1000" value="240000">
+            </div>
+            <div class="hint">SSO rule</div>
+          </div>
+          <div class="field">
+            <div class="field-top">
+              <label for="wcComp">Compensation (% of wage)</label>
+              <input type="number" id="wcComp" min="0" max="100" step="1" value="70">
+            </div>
+            <div class="hint">WC Act amendment 2561</div>
+          </div>
+          <div class="field">
+            <div class="field-top">
+              <label for="deathYears">Death benefit years</label>
+              <input type="number" id="deathYears" min="0" step="1" value="10">
+            </div>
+          </div>
+          <div class="field">
+            <div class="field-top">
+              <label for="funeral">Funeral benefit (THB)</label>
+              <input type="number" id="funeral" min="0" step="1000" value="50000">
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Group accident insurance (PA)</h2>
+          <div class="field">
+            <div class="field-top">
+              <label for="paPremium">Premium per worker per year (THB)</label>
+              <input type="number" id="paPremium" min="0" step="10" value="1155">
+            </div>
+            <div class="hint">AIA GPA class 3, 100k cover (snippet, unverified)</div>
+          </div>
+          <div class="field">
+            <div class="field-top">
+              <label for="lossRatio">Insurer loss ratio (%)</label>
+              <input type="number" id="lossRatio" min="0" max="100" step="0.1" value="48.8">
+            </div>
+            <div class="hint">PA 2567, OIC data via broker (1 source)</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Accident statistics (SSO 2568)</h2>
+          <div class="field">
+            <div class="field-top">
+              <label for="deathsPer100k">Work deaths per 100,000 workers/yr</label>
+              <input type="number" id="deathsPer100k" min="0" step="0.01" value="5.96">
+            </div>
+            <div class="hint">729 deaths / 12.24M insured</div>
+          </div>
+          <div class="field">
+            <div class="field-top">
+              <label for="lostPer100k">Lost-time (&gt;3 days) injuries per 100,000/yr</label>
+              <input type="number" id="lostPer100k" min="0" step="1" value="164">
+            </div>
+            <div class="hint">20,019 cases</div>
+          </div>
+          <div class="field">
+            <div class="field-top">
+              <label for="lostDays">Avg days off per lost-time case</label>
+              <input type="number" id="lostDays" min="0" step="1" value="30">
+            </div>
+            <div class="hint">assumption</div>
+          </div>
+          <div class="field">
+            <div class="field-top">
+              <label for="medicalCost">Avg medical cost per lost-time case (THB)</label>
+              <input type="number" id="medicalCost" min="0" step="500" value="20000">
+            </div>
+            <div class="hint">assumption; cap 65,000</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Band effect</h2>
+          <div class="field">
+            <div class="field-top">
+              <label for="heatShare">Share of losses caused by heat (%)</label>
+              <input type="number" id="heatShare" min="0" max="100" step="1" value="10">
+            </div>
+            <div class="hint">inferred from Apr–May death peak in SSO 2568 table</div>
+          </div>
+          <div class="field">
+            <div class="field-top">
+              <label for="bandEffect">Band reduces heat-related losses by (%)</label>
+              <input type="number" id="bandEffect" min="0" max="100" step="1" value="50">
+            </div>
+            <div class="range-row">
+              <span class="hint">0%</span>
+              <input type="range" id="bandEffectRange" min="0" max="100" step="1" value="50" aria-label="Band reduces heat-related losses by (%)">
+              <span class="hint">100%</span>
+            </div>
+            <div class="hint">UNPROVEN — no study quantifies this; use pilot data</div>
+          </div>
+          <div class="field">
+            <div class="field-top">
+              <label for="bandPrice">Band price per worker per year (THB)</label>
+              <input type="number" id="bandPrice" min="0" step="50" value="0">
+            </div>
+            <div class="hint">optional, for ROI</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT: RESULTS -->
+      <section aria-label="Results">
+        <div class="hero">
+          <div class="hero-label">Estimated saving per worker / year</div>
+          <div class="hero-value" id="outSaveWorker">0 THB</div>
+          <div class="hero-sub">for <span id="outWorkersLabel">100</span> workers: <strong id="outSaveCompany">0 THB</strong> / year</div>
+        </div>
+
+        <div id="roiBox" class="roi-box" role="status"></div>
+
+        <div class="card">
+          <h2>Premium &amp; contribution savings</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th class="num">Per worker</th>
+                <th class="num">Company</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="sub">
+                <td>WC fund contribution base</td>
+                <td class="num" id="outWcBaseW">0 THB</td>
+                <td class="num" id="outWcBaseC">0 THB</td>
+              </tr>
+              <tr>
+                <td>WC fund saving</td>
+                <td class="num" id="outSaveWcW">0 THB</td>
+                <td class="num" id="outSaveWcC">0 THB</td>
+              </tr>
+              <tr class="sub">
+                <td>PA premium</td>
+                <td class="num" id="outPaBaseW">0 THB</td>
+                <td class="num" id="outPaBaseC">0 THB</td>
+              </tr>
+              <tr>
+                <td>PA saving</td>
+                <td class="num" id="outSavePaW">0 THB</td>
+                <td class="num" id="outSavePaC">0 THB</td>
+              </tr>
+              <tr class="total">
+                <td>Total saving</td>
+                <td class="num" id="outSaveTotalW">0 THB</td>
+                <td class="num" id="outSaveTotalC">0 THB</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h2>Expected loss (fund view)</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Metric</th>
+                <th class="num">Per worker</th>
+                <th class="num">Company</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Expected death loss</td>
+                <td class="num" id="outExpDeathW">0 THB</td>
+                <td class="num" id="outExpDeathC">0 THB</td>
+              </tr>
+              <tr>
+                <td>Expected lost-time loss</td>
+                <td class="num" id="outExpLostW">0 THB</td>
+                <td class="num" id="outExpLostC">0 THB</td>
+              </tr>
+              <tr class="total">
+                <td>Total expected loss</td>
+                <td class="num" id="outExpLossW">0 THB</td>
+                <td class="num" id="outExpLossC">0 THB</td>
+              </tr>
+              <tr>
+                <td>Loss avoided by band</td>
+                <td class="num" id="outLossAvoidedW">0 THB</td>
+                <td class="num" id="outLossAvoidedC">0 THB</td>
+              </tr>
+              <tr>
+                <td>Insurer premium equivalent</td>
+                <td class="num" id="outPremEqW">0 THB</td>
+                <td class="num" id="outPremEqC">0 THB</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h2>Safety program ceiling</h2>
+          <div class="ceiling-box">
+            <div>
+              <strong>Ceiling with full safety program</strong>
+              <div class="hint">70% WC discount (2570 rule) + 20% PA discount</div>
+            </div>
+            <div class="ceiling-vals">
+              <div id="outCeilingW">0 THB / worker</div>
+              <div class="hint" id="outCeilingC">0 THB / company</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Scenarios (by band effect)</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Band effect</th>
+                <th class="num">Per worker / yr</th>
+                <th class="num">Company / yr</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>20%</td>
+                <td class="num" id="scen20W">0 THB</td>
+                <td class="num" id="scen20C">0 THB</td>
+              </tr>
+              <tr>
+                <td>50%</td>
+                <td class="num" id="scen50W">0 THB</td>
+                <td class="num" id="scen50C">0 THB</td>
+              </tr>
+              <tr>
+                <td>80%</td>
+                <td class="num" id="scen80W">0 THB</td>
+                <td class="num" id="scen80C">0 THB</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h2>How it works</h2>
+          <pre class="formulas">annualWage = wageMonth * 12
+wcBase = min(annualWage, wageCap) * (wcRate / 100)
+deathCost = wageMonth * (wcComp / 100) * 12 * deathYears + funeral
+lostCost = wageMonth * (wcComp / 100) * (lostDays / 30) + medicalCost
+expDeath = (deathsPer100k / 100,000) * deathCost
+expLost = (lostPer100k / 100,000) * lostCost
+expLoss = expDeath + expLost
+
+cut = (heatShare / 100) * (bandEffect / 100)
+saveWC = wcBase * cut
+savePA = paPremium * cut
+saveTotal = saveWC + savePA
+lossAvoided = expLoss * cut
+premiumEquivalent = lossAvoided / (lossRatio / 100)
+ceiling = wcBase * 0.70 + paPremium * 0.20
+company total = per-worker value * workers
+roi = saveTotal / bandPrice (when bandPrice &gt; 0)</pre>
+        </div>
+      </section>
+    </div>
+
+    <footer>
+      <h3>Caveats</h3>
+      <ul>
+        <li>Several inputs are marked <em>1 source</em>, <em>assumption</em>, or <em>unverified</em> — replace with your company's actual quotes and payroll figures.</li>
+        <li>Band effect is unproven — no published study quantifies loss reduction; run a pilot to measure real impact.</li>
+        <li>Thailand WC experience rating starts after 4 years of contributions and depends on all workplace accidents, not only heat-related ones.</li>
+      </ul>
+      <p class="sources">
+        <strong>Sources:</strong>
+        SSO table 1 2568 (sso.go.th PDF 801b9ab6...);
+        WC 2570 rate change (peakaccount, matichon, wcfp.sso.go.th, bcaccount);
+        WC Act amendment 2561 (ratchakitcha);
+        Thai PBS heat-stroke 2568;
+        PCK Broker OIC 2568;
+        PMC12372262 review.
+      </p>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const DEFAULTS = {
+        workers: 100,
+        wageMonth: 10000,
+        wcRate: 1.0,
+        wageCap: 240000,
+        wcComp: 70,
+        deathYears: 10,
+        funeral: 50000,
+        paPremium: 1155,
+        lossRatio: 48.8,
+        deathsPer100k: 5.96,
+        lostPer100k: 164,
+        lostDays: 30,
+        medicalCost: 20000,
+        heatShare: 10,
+        bandEffect: 50,
+        bandPrice: 0
+      };
+
+      const el = (id) => document.getElementById(id);
+      const bandEffectInput = el('bandEffect');
+      const bandEffectRange = el('bandEffectRange');
+
+      function num(id) {
+        const v = parseFloat(el(id).value);
+        return Number.isFinite(v) && v >= 0 ? v : 0;
+      }
+
+      function fmtTHB(val, decimals) {
+        if (!Number.isFinite(val)) return '—';
+        return val.toLocaleString('en-US', {
+          minimumFractionDigits: decimals,
+          maximumFractionDigits: decimals
+        }) + ' THB';
+      }
+
+      function fmtInt(val) {
+        return Math.round(val).toLocaleString('en-US');
+      }
+
+      function setText(id, text) {
+        el(id).textContent = text;
+      }
+
+      function calculate() {
+        const workers = num('workers');
+        const wageMonth = num('wageMonth');
+        const wcRate = num('wcRate');
+        const wageCap = num('wageCap');
+        const wcComp = num('wcComp');
+        const deathYears = num('deathYears');
+        const funeral = num('funeral');
+        const paPremium = num('paPremium');
+        const lossRatio = num('lossRatio');
+        const deathsPer100k = num('deathsPer100k');
+        const lostPer100k = num('lostPer100k');
+        const lostDays = num('lostDays');
+        const medicalCost = num('medicalCost');
+        const heatShare = num('heatShare');
+        const bandEffect = num('bandEffect');
+        const bandPrice = num('bandPrice');
+
+        const annualWage = wageMonth * 12;
+        const wcBase = Math.min(annualWage, wageCap) * (wcRate / 100);
+        const deathCost = wageMonth * (wcComp / 100) * 12 * deathYears + funeral;
+        const lostCost = wageMonth * (wcComp / 100) * (lostDays / 30) + medicalCost;
+        const expDeath = (deathsPer100k / 100000) * deathCost;
+        const expLost = (lostPer100k / 100000) * lostCost;
+        const expLoss = expDeath + expLost;
+
+        const cut = (heatShare / 100) * (bandEffect / 100);
+        const saveWC = wcBase * cut;
+        const savePA = paPremium * cut;
+        const saveTotal = saveWC + savePA;
+        const lossAvoided = expLoss * cut;
+        const premiumEquivalent = lossRatio > 0 ? lossAvoided / (lossRatio / 100) : NaN;
+
+        const ceilingWC = wcBase * 0.70;
+        const ceilingPA = paPremium * 0.20;
+        const ceiling = ceilingWC + ceilingPA;
+
+        const roi = bandPrice > 0 ? saveTotal / bandPrice : null;
+
+        // Hero
+        setText('outSaveWorker', fmtTHB(saveTotal, 2));
+        setText('outWorkersLabel', fmtInt(workers));
+        setText('outSaveCompany', fmtTHB(saveTotal * workers, 0));
+
+        // ROI banner
+        const roiBox = el('roiBox');
+        if (roi !== null) {
+          const pct = roi * 100;
+          roiBox.className = 'roi-box ' + (pct >= 100 ? 'green' : 'amber');
+          roiBox.textContent = 'Saving covers ' + pct.toLocaleString('en-US', {
+            minimumFractionDigits: 1,
+            maximumFractionDigits: 1
+          }) + '% of band price';
+        } else {
+          roiBox.className = 'roi-box';
+          roiBox.textContent = '';
+        }
+
+        // Premium & contribution table
+        setText('outWcBaseW', fmtTHB(wcBase, 2));
+        setText('outWcBaseC', fmtTHB(wcBase * workers, 0));
+        setText('outSaveWcW', fmtTHB(saveWC, 2));
+        setText('outSaveWcC', fmtTHB(saveWC * workers, 0));
+        setText('outPaBaseW', fmtTHB(paPremium, 2));
+        setText('outPaBaseC', fmtTHB(paPremium * workers, 0));
+        setText('outSavePaW', fmtTHB(savePA, 2));
+        setText('outSavePaC', fmtTHB(savePA * workers, 0));
+        setText('outSaveTotalW', fmtTHB(saveTotal, 2));
+        setText('outSaveTotalC', fmtTHB(saveTotal * workers, 0));
+
+        // Expected loss table
+        setText('outExpDeathW', fmtTHB(expDeath, 2));
+        setText('outExpDeathC', fmtTHB(expDeath * workers, 0));
+        setText('outExpLostW', fmtTHB(expLost, 2));
+        setText('outExpLostC', fmtTHB(expLost * workers, 0));
+        setText('outExpLossW', fmtTHB(expLoss, 2));
+        setText('outExpLossC', fmtTHB(expLoss * workers, 0));
+        setText('outLossAvoidedW', fmtTHB(lossAvoided, 2));
+        setText('outLossAvoidedC', fmtTHB(lossAvoided * workers, 0));
+        setText('outPremEqW', Number.isFinite(premiumEquivalent) ? fmtTHB(premiumEquivalent, 2) : '—');
+        setText('outPremEqC', Number.isFinite(premiumEquivalent) ? fmtTHB(premiumEquivalent * workers, 0) : '—');
+
+        // Ceiling
+        setText('outCeilingW', fmtTHB(ceiling, 2) + ' / worker');
+        setText('outCeilingC', fmtTHB(ceiling * workers, 0) + ' / company');
+
+        // Scenarios (20%, 50%, 80%)
+        [20, 50, 80].forEach((eff) => {
+          const sCut = (heatShare / 100) * (eff / 100);
+          const sTotal = (wcBase + paPremium) * sCut;
+          setText('scen' + eff + 'W', fmtTHB(sTotal, 2));
+          setText('scen' + eff + 'C', fmtTHB(sTotal * workers, 0));
+        });
+      }
+
+      // Sync slider and number input for bandEffect
+      bandEffectRange.addEventListener('input', () => {
+        bandEffectInput.value = bandEffectRange.value;
+        calculate();
+      });
+
+      bandEffectInput.addEventListener('input', () => {
+        const v = parseFloat(bandEffectInput.value);
+        bandEffectRange.value = Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0;
+        calculate();
+      });
+
+      // Live recalculation for all other inputs
+      Object.keys(DEFAULTS).forEach((id) => {
+        if (id !== 'bandEffect') {
+          el(id).addEventListener('input', calculate);
+        }
+      });
+
+      // Reset to defaults
+      el('resetBtn').addEventListener('click', () => {
+        Object.keys(DEFAULTS).forEach((id) => {
+          el(id).value = DEFAULTS[id];
+        });
+        bandEffectRange.value = DEFAULTS.bandEffect;
+        calculate();
+      });
+
+      calculate();
+    })();
+  </script>
+</body>
+</html>
