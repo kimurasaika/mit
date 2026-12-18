@@ -1161,7 +1161,7 @@ void test_flow_click_only_in_none() {
   r.stillFor(0.1f);
   TEST_ASSERT_TRUE(r.flow.takeClick());
   TEST_ASSERT_EQUAL_INT(2, r.cancels);
-  TEST_ASSERT_EQUAL_INT(1, r.clears);
+  TEST_ASSERT_EQUAL_INT(2, r.clears);  // one short and one long press above
 }
 
 // A press already down when help starts (the downed worker lying on the button since

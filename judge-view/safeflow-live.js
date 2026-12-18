@@ -171,6 +171,7 @@
       liveSlots: { "arm-fab0": { num: 26, zone: "crane" } },  // real band -> worker number + zone
       heat: { cols: 48, rows: 32 },
       tickMs: 500,
+      liveMotion: false,  // optional, display-only channel for the Live band page
     }, options || {}, params());
     const hub = (o.hub || "").replace(/\/+$/, "");
     const snapCbs = [], evCbs = [];
@@ -205,10 +206,28 @@
 
     function onMsg(m) {
       if (!m || !m.dev || m.role === "robot") return;
-      if (m.type === "telemetry" && m.role !== "robot") {
+      if (m.type === "motion") {
+        const b = bands[m.dev];
+        if (!o.liveMotion || !b?.tel || !Number.isInteger(m.base_seq) || m.base_seq !== b.tel.seq ||
+            !Number.isInteger(m.seq) || (b.motion && m.seq <= b.motion.seq)) return;
+        // Measure delivery cadence at the browser. Keep the window across full
+        // reports, but start over after a gap. Never advance the health clock.
+        const now = Date.now();
+        if (!b.arrivals || now - b.motionRx >= 850 || now < b.motionRx) b.arrivals = [];
+        b.arrivals.push(now);
+        if (b.arrivals.length > 9) b.arrivals.shift();
+        b.motion = m;
+        b.motionRx = now;
+        if (m.vitals && !b.tel.demo && typeof m.vitals.hr_ok === "boolean") {
+          b.vitals = { hr: num(m.vitals.hr), hr_ok: m.vitals.hr_ok,
+            hr_q: num(m.vitals.hr_q), skin: num(m.vitals.skin) };
+          b.vitalsRx = now;
+        }
+        tick();
+      } else if (m.type === "telemetry" && m.role !== "robot") {
         const b = band(m.dev);
         const prev = b.tel ? bandStatus(b.tel, b.fallHelp).status : "ok";
-        b.tel = m; b.lastRx = Date.now();
+        b.tel = m; b.lastRx = Date.now(); b.motion = b.vitals = null;
         if (!b.route) routes();
         if (m.fall_st && m.fall_st !== "help" && m.fall_st !== "countdown") b.fallHelp = false;
         const now = bandStatus(m, b.fallHelp);
@@ -263,15 +282,31 @@
     }
     function liveWorker(dev, b) {
       const s = slotFor(dev), zone = ZONES.find((z) => z.id === s.zone) || ZONES[1];
-      const tel = b.tel || {};
-      const st = bandStatus(b.tel, b.fallHelp);
+      // Only display fields may come from the transient stream. It cannot change
+      // persisted telemetry, create an alert, or keep a disconnected band live.
+      const m = b.motion && Date.now() - b.motionRx < 850 ? b.motion : null;
+      const arrivals = b.arrivals || [];
+      const motionGap = Date.now() - b.motionRx < 850 && arrivals.length >= 5
+        ? (b.motionRx - arrivals[0]) / (arrivals.length - 1) : null;
+      const vitals = b.vitals && Date.now() - b.vitalsRx < 1250 ? b.vitals : null;
+      const tel = m ? { ...b.tel, acc: m.acc, tilt: m.tilt, pose: m.pose, state: m.state,
+        pos_moving: "pos_moving" in m ? m.pos_moving : b.tel.pos_moving,
+        task: m.task, arm_motion: m.arm_motion, work_task: m.work_task,
+        fall_src: m.fall_src, fall_st: m.fall_st, fall_left_s: m.fall_left_s } : b.tel || {};
+      const body = o.liveMotion && tel.state === "removed" && !tel.demo ? {hr:null, hr_ok:false, hr_q:null, skin:null} : vitals || tel;
+      const st = bandStatus(tel, b.fallHelp);
       const seen = b.lastRx ? (Date.now() - b.lastRx) / 1000 : null;
-      return { id: dev, num: s.num, label: "Worker " + s.num, live: true, dev,
+      return { telemetry_seq: b.tel?.seq, motion_seq: m?.seq,
+        motion_seen_s: m ? (Date.now() - b.motionRx) / 1000 : null,
+        motion_gap_ms: motionGap, motion_rx: b.motionRx,
+        vitals_seen_s: vitals ? (Date.now() - b.vitalsRx) / 1000 : null,
+        id: dev, num: s.num, label: "Worker " + s.num, live: true, dev,
         status: st.status, reason: st.reason, urgent: !!st.urgent, risk: tel.risk || "ok", why: tel.why || [],
         zone: zone.id, zoneName: zone.name, x: s.x ?? zone.x, y: s.y ?? zone.y,
-        hr: num(tel.hr), core: num(tel.core), skin: num(tel.skin), psi: num(tel.psi), amb: num(tel.amb), rh: num(tel.rh),
+        hr: num(body.hr), core: num(tel.core), skin: num(body.skin), psi: num(tel.psi), amb: num(tel.amb), rh: num(tel.rh),
         hi: num(tel.hi), light: num(tel.light), sun: tel.sun ?? null, sun_min: num(tel.sun_min),
         act_lvl: tel.act_lvl || null, task: tel.task || null, acc: tel.acc || null, state: tel.state || null,
+        arm_motion: tel.arm_motion, fall_src: tel.fall_src,
         fall_st: tel.fall_st || "none", fall_left_s: num(tel.fall_left_s), demo: tel.demo || null,
         sensors: tel.sensors || (b.status && b.status.sensors) || {}, online: seen != null && seen < 10, seen_s: seen,
         // WBGT as the band reports it (an estimate; null with wbgt_src "none" = not measured, e.g. no globe sensor),
@@ -282,7 +317,7 @@
         // (pose / tilt, null until the firmware sends them), Wi-Fi rssi (null = none, e.g. USB only), and from
         // its last status: fw, io (vib / buzzer / button / oled fitted), uptime, calib; link = the hub's route
         // ("serial:COMx" = USB, "mqtt:..." = Wi-Fi, "sim:..."). The band's ip is never copied here.
-        hr_q: num(tel.hr_q), hr_ok: typeof tel.hr_ok === "boolean" ? tel.hr_ok : null,
+        hr_q: num(body.hr_q), hr_ok: typeof body.hr_ok === "boolean" ? body.hr_ok : null,
         check: Array.isArray(tel.check) ? tel.check : null, act: num(tel.act), sun_lim: num(tel.sun_lim),
         pose: typeof tel.pose === "string" ? tel.pose : null, tilt: num(tel.tilt), bat_v: num(tel.bat_v),
         // site task from the band's rules (hammer / carry; null = neither or not sent; ALGORITHMS.md section 18)
@@ -324,7 +359,7 @@
           + (needs[0].status === "break" ? " now" : "") + " · " + counts.ok + " others OK" : "All " + counts.ok + " OK",
         machines: MACHINES.map((m) => Object.assign({ status: "running" }, m)),
         alerts: alerts.slice(0, 20), zones: ZONES,
-        heat: heatGrid(workers, site, o.heat.cols, o.heat.rows),
+        heat: o.heat === false ? null : heatGrid(workers, site, o.heat.cols, o.heat.rows),
       };
       lastSnap = snap;
       return snap;
@@ -333,18 +368,28 @@
     function tick() {
       if (pending) return;
       pending = true;
-      setTimeout(() => { pending = false; const s = snapshot(); for (const f of snapCbs) try { f(s); } catch (e) { console.error(e); } }, 30);
+      const publish = () => {
+        pending = false;
+        if (stopped) return;
+        const s = snapshot();
+        for (const f of snapCbs) try { f(s); } catch (e) { console.error(e); }
+      };
+      if (o.liveMotion) queueMicrotask(publish);
+      else setTimeout(publish, 30);
     }
 
     // ---- hub connection
     async function seed() {
+      const started = Date.now();
       try {
         const r = await fetch(hub + "/api/state", { cache: "no-store" });
         const st = await r.json();
         for (const [dev, d] of Object.entries(st.devices || {})) {
           if (d.role === "robot") continue;
           const b = band(dev);
-          if (d.telemetry) { b.tel = d.telemetry; b.lastRx = Date.now() - (d.age_ms || 0); }
+          if (d.telemetry && (!b.tel || b.lastRx < started)) {
+            b.tel = d.telemetry; b.lastRx = Date.now() - (d.age_ms || 0); b.motion = b.vitals = null;
+          }
           if (d.status) b.status = d.status;
           if (d.status && (d.status.fw != null || d.status.io || d.status.sensors) && !b.info) {
             b.info = d.status;
@@ -367,11 +412,15 @@
     }
     function connect() {
       if (stopped || !o.live || typeof EventSource === "undefined") return;
-      es = new EventSource(hub + "/api/stream");
+      es = new EventSource(hub + "/api/stream" + (o.liveMotion ? "?motion=1" : ""));
       es.onopen = () => { connected = true; seed().then(tick); };
       es.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } onMsg(m); };
       es.onerror = () => {
-        connected = false; tick();
+        connected = false;
+        for (const b of Object.values(bands)) {
+          b.arrivals = []; b.motion = b.vitals = null; b.motionRx = 0;
+        }
+        tick();
         if (es.readyState === EventSource.CLOSED) setTimeout(connect, 2000);
       };
     }

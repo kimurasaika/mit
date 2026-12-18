@@ -10,7 +10,7 @@ Every device (real ESP32 or PC simulator) speaks the SAME messages. Only the tra
 | MQTT (Wi-Fi) | Same JSON, published to `<root>/<dev>/<type>` | Real boards on Wi-Fi |
 
 - MQTT topic root: `safedor/v1` (config `TOPIC_ROOT`).
-- Device -> hub topics: `safedor/v1/<dev>/telemetry`, `safedor/v1/<dev>/event`, `safedor/v1/<dev>/status` (status is retained; Last Will = `{"v":1,"type":"status","dev":"<dev>","online":false}` retained).
+- Device -> hub topics: `safedor/v1/<dev>/telemetry`, `safedor/v1/<dev>/motion`, `safedor/v1/<dev>/event`, `safedor/v1/<dev>/status` (status is retained; Last Will = `{"v":1,"type":"status","dev":"<dev>","online":false}` retained).
 - Hub -> device topic: `safedor/v1/<dev>/cmd`.
 - Hub -> all devices (retained): `safedor/v1/site/env` (site environment, for armbands that have no SHT31 / globe of their own).
 - On Serial/stdout a line carries its own `type`, so the hub knows which topic it would have been.
@@ -20,10 +20,10 @@ Every device (real ESP32 or PC simulator) speaks the SAME messages. Only the tra
 | Field | Type | Meaning |
 |---|---|---|
 | `v` | int | Contract version, always `1` |
-| `type` | string | `telemetry`, `event`, `status`, `env`, `cmd` |
+| `type` | string | `telemetry`, `motion`, `event`, `status`, `env`, `cmd` |
 | `dev` | string | Device id, e.g. `arm-02`, `arm-03`, `robot-01` |
 | `role` | string | `armband` or `robot` (telemetry and status) |
-| `seq` | int | Per-device counter, +1 per message sent (any type) |
+| `seq` | int | Per-device counter for regular reports and events. Motion frames use a separate counter. |
 | `ts` | int | Epoch milliseconds. Real board: from NTP when synced. Simulator: simulated clock. |
 | `tsync` | bool | `true` if `ts` is real epoch time; `false` if it is uptime ms (no NTP yet). The hub then stamps its own receive time. |
 
@@ -68,6 +68,8 @@ Same band in demo mode (no PPG, no skin sensor; `fever` scenario; a fall countdo
 | `core_var` | Kalman variance of `core` (C^2). Grows while HR is untrusted. `null` whenever `core` is `null`. |
 | `psi` | Physiological Strain Index 0..10 (Moran 1998) from `core` and `hr` vs the worker's resting baseline. `null` whenever `core` is `null`. |
 | `act` | Activity, mean ENMO in g over the last 10 s (from the IMU: MPU6050 or LIS3DH). |
+| `arm_motion` | Optional display estimate for Live band. Values are `walking`, `still`, `sit`, `lie`, `moving` (no clear gait), `unknown`, `impact` (checking a shock with little change of arm orientation), or `possible_fall` (advisory only). Null when unavailable. Never used for dispatch. |
+| `fall_src` | Optional during a fall flow. One of `tree`, `rule`, `tree+rule`, `demo`, `button`. The authoritative state remains `fall_st`. |
 | `act_lvl` | `rest`, `light`, `moderate`, `heavy`. Picks the Thai WBGT limit. |
 | `task` | Experimental task label from the SafeFlow task model (teammate's tree, trained on chest data): `still`, `walking`, `fast`, or `null` (unknown, band removed, no IMU, first 4 s, or arm raised overhead, where the model is not trusted on the upper arm). Display only: never used by `risk`. Added 2026-12-16. |
 | `check` | Sensor sanity flags from the SafeFlow sensor check, as an array of names (`[]` = all fine): `hr_range`, `hr_spike`, `hr_stuck`, `skin_range`, `skin_spike`, `skin_stuck`, `air_range`, `air_spike`, `imu_stuck` (raw IMU samples identical for 60 s). Real sensor values only, never the demo virtual worker. Report only: never changes `hr`, `skin` or `risk`. Added 2026-12-16. |
@@ -99,7 +101,20 @@ Same band in demo mode (no PPG, no skin sensor; `fever` scenario; a fall countdo
 
 BLE beacon (kit band `armband_kit`, experiment, added 2026-12-17): non-connectable BLE advertising every 100 ms, name `SF-<dev>`, manufacturer data `FF FF 53 46 01 <tx dBm int8>` (company 0xFFFF, "SF", version 1). It carries no sensor data; a scanner uses only its RSSI for distance (`hub/tools/ble_range.py`).
 
-Privacy rule: the raw PPG and raw IMU sample streams never leave the device in normal mode; from the IMU only `act`, `act_lvl`, the 2 s mean `acc` and the labels `task`, `pose`, `tilt`, `work_task` are sent. The one exception is the `imu_rec` command (tuning only): it writes the raw IMU samples as USB Serial log lines, never to MQTT, and stops by itself. The band keeps incoming `pos` coordinates or distance in RAM for 10 s for the hammer check. Only `pos_moving` appears in telemetry. The optional BLE map runs separately from the hub. Location, trail and dwell live in session memory. Only explicit `--publish` writes a current snapshot, without trail or dwell. No productivity score.
+Privacy rule: the raw PPG and raw IMU sample streams never leave the device in normal mode; from the IMU only `act`, `act_lvl`, the 2 s and optional 250 ms means `acc` and the labels `arm_motion`, `task`, `pose`, `tilt`, `work_task` are sent. The one exception is the `imu_rec` command (tuning only): it writes the raw IMU samples as USB Serial log lines, never to MQTT, and stops by itself. The band keeps incoming `pos` coordinates or distance in RAM for 10 s for the hammer check. Only `pos_moving` appears in telemetry. The optional BLE map runs separately from the hub. Location, trail and dwell live in session memory. Only explicit `--publish` writes a current snapshot, without trail or dwell. No productivity score.
+
+## Optional Live band motion stream
+
+The kit sends a non-retained `motion` frame every 250 ms after the first full report when the IMU is fitted.
+The frame includes `dev`, a separate `seq`, `ts`, `tsync` and `base_seq` (the latest telemetry sequence),
+plus the short-window mean `acc`, `arm_motion`, `pose`, `tilt`, `task`, `work_task`, `pos_moving`,
+`state`, `fall_st`, `fall_src` and optional `fall_left_s`. With demo mode off, newer firmware can
+include `vitals` (`hr`, `hr_ok`, `hr_q`, `skin`) once between full reports, about one second after the last report.
+A missing reading stays null. Firmware without this extension still works.
+
+Only clients opting in via `/api/stream?motion=1` receive these frames. The hub drops duplicate and
+outdated frames. It never stores them, refreshes the full report age, or uses them for dispatch.
+If motion stops, the Live band page falls back to full reports. See [motion tests](../../judge-view/tests/MOTION.md).
 
 ## Robot telemetry (every 2000 ms)
 

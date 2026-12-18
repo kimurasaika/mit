@@ -156,6 +156,7 @@ void ArmbandApp::calImu(const hal::ImuSample& s, uint32_t now) {
   const float ay = (s.ay - ACC_OFFSET_Y_G) / ACC_GAIN_Y;
   const float az = (s.az - ACC_OFFSET_Z_G) / ACC_GAIN_Z;
   pose_.push(ax, ay, az, now);
+  armMotion_.push(ax, ay, az, now);
   if (calIsPose(calJob_)) cap_.push(ax, ay, az, now);
   workImu(ax, ay, az, now);  // hammer / carry window + the raw recording (armband_work.cpp)
 }

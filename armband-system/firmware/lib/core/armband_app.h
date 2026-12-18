@@ -8,6 +8,7 @@
 
 #include "alarm_ack.h"
 #include "calib.h"
+#include "arm_motion.h"
 #include "work_task.h"
 #include "config.h"
 #include "core_est.h"
@@ -31,6 +32,7 @@ struct AppConfig {
   const char* fw = FW_VERSION;                     // "0.1.0"
   bool isSim = false;                              // status.sim
   uint32_t telemetryPeriodMs = TELEMETRY_PERIOD_MS;  // default 2000
+  uint32_t motionPeriodMs = 0;  // opt-in dashboard stream, independent of the telemetry clock
   uint32_t statusPeriodMs = STATUS_PERIOD_MS;        // default 30000
 };
 
@@ -137,10 +139,13 @@ class ArmbandApp {
   void flushDisplay();
   void sunEvents();
   void sendTelemetry(uint32_t now);
+  void fillMotion(ArmTelemetry& t, uint32_t now);
+  void fillVitals(ArmTelemetry& t, uint32_t now);
+  void sendMotion(uint32_t now);
   void sendStatus(uint32_t now);
   void sendEvent(const EventMsg& e);
   void sendSimpleEvent(const char* ev, const char* detail);
-  MsgHeader header();
+  MsgHeader header(uint32_t sequence);
   void publish(const char* type, size_t len);
   void log(const char* text);
 
@@ -151,6 +156,7 @@ class ArmbandApp {
 
   PpgHr ppg_;
   Motion motion_;
+  UpperArmDetector armMotion_;
   SafeflowMonitor sf_;  // SafeFlow task + sensor check (telemetry "task" / "check")
   EcTemp ect_;
   CoreKalman kal_;
@@ -172,6 +178,11 @@ class ArmbandApp {
   float lastDyn_;
   float accSum_[3];  // raw IMU X/Y/Z (g) summed since the last telemetry, for "acc"
   uint32_t accN_;
+  uint32_t lastMotionMs_, motionSeq_, baseSeq_;
+  uint16_t lastCheck_;
+  bool vitalsPending_ = false;
+  float motionAcc_[3];
+  uint32_t motionN_;
   // fast-sensor watchdog: a PPG/IMU that stops delivering must not freeze trusted values
   float ppgFs_;
   uint32_t lastPpgSampleMs_, lastImuOkMs_, lastPpgRetryMs_, lastImuRetryMs_;

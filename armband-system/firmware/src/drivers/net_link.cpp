@@ -501,6 +501,8 @@ void NetLink::drainTx() {
   for (int i = 0; i < NET_TXQ_DEPTH && !failed; ++i) {
     if (xQueueReceive(txQ_, &g_tx, 0) != pdTRUE) break;
     const bool ev = strcmp(g_tx.type, "event") == 0;
+    // A blocked Wi-Fi write can leave an old preview in the queue.
+    if (strcmp(g_tx.type, "motion") == 0 && millis() - g_tx.at >= 250u) continue;
     publishHeld(false, g_tx.at, failed);
     if (!failed) {
       snprintf(topic_, sizeof(topic_), "%s/%s/%s", TOPIC_ROOT, devId_, g_tx.type);
@@ -554,6 +556,9 @@ bool NetLink::enqueue(const char* type, const char* json, size_t len, bool retai
     holdEvent(json, len, millis());
     return true;
   }
+  // Drop the optional preview if anything else is waiting. Keep space for
+  // normal reports, status, and alarms even while the network task stalls.
+  if (strcmp(type, "motion") == 0 && uxQueueMessagesWaiting(txQ_) != 0) return false;
   static TxItem item;  // loop() side scratch (keeps 1 KB off the loop stack)
   snprintf(item.type, sizeof(item.type), "%s", type);
   item.retain = retain ? 1 : 0;

@@ -779,7 +779,7 @@ class MqttLink:
         self.connected = True
         log("%s connected" % self.name)
         client.subscribe([(TOPIC_ROOT + "/+/telemetry", 0), (TOPIC_ROOT + "/+/event", 1),
-                          (TOPIC_ROOT + "/+/status", 1)])
+                          (TOPIC_ROOT + "/+/status", 1), (TOPIC_ROOT + "/+/motion", 0)])
 
     def _on_disconnect(self, client, userdata, flags, reason_code, properties=None):
         if self.connected:
@@ -867,6 +867,7 @@ class Hub:
         self.speed = float(args.speed) if args.sim else 1.0
         self.sim_info = None  # sim: {"exe", "body", "body_passed"} for /api/state
         self.subs = set()
+        self.motion_subs = set()
         self.sub_lock = threading.Lock()
         self.stopping = threading.Event()
         self.bad_samples = []
@@ -976,6 +977,23 @@ class Hub:
             if typ == "imu":  # raw accelerometer batches for task-lab/ (cmd "imu"): not the hub's, not bad
                 self.counts["imu"] += 1
                 return
+            if typ == "motion" or hint_type == "motion":
+                # Ephemeral UI samples only. Never store them, advance the device
+                # clock, run dispatch, or let them keep stale health data online.
+                if (typ != "motion" or hint_type not in (None, "motion") or
+                        not isinstance(dev, str) or hint_dev not in (None, dev) or
+                        type(msg.get("base_seq")) is not int or type(msg.get("seq")) is not int):
+                    self._bad(line)
+                    return
+                r = self.devices.get(dev)
+                if (not r or not r["online"] or r["role"] != "armband" or
+                        (r["telemetry"] or {}).get("seq") != msg["base_seq"] or
+                        msg["seq"] <= r.get("motion_seq", -1)):
+                    return
+                r["motion_seq"] = msg["seq"]
+                self.counts["ok"] += 1
+                self.broadcast(dict(msg, dev=dev, type="motion", _rx=rx), motion=True)
+                return
             if typ not in ("telemetry", "event", "status") or not isinstance(dev, str) or not dev:
                 self._bad(line)
                 return
@@ -1041,6 +1059,7 @@ class Hub:
             if typ == "telemetry":
                 self._store_telemetry(dev, msg, ts, t, rx, line)
                 r["telemetry"] = msg
+                r.pop("motion_seq", None)
                 if r["role"] == "armband":
                     if _rank(msg.get("risk")) < 2:
                         r["warn_since"] = None
@@ -1888,22 +1907,28 @@ class Hub:
         return 200, res
 
     # ---- live stream (SSE) ---------------------------------------------------------------
-    def subscribe(self):
+    def subscribe(self, motion=False):
         q = queue.Queue(maxsize=20000)
         with self.sub_lock:
             self.subs.add(q)
+            if motion:
+                self.motion_subs.add(q)
         return q
 
     def unsubscribe(self, q):
         with self.sub_lock:
             self.subs.discard(q)
+            self.motion_subs.discard(q)
 
-    def broadcast(self, obj):
-        if not self.subs:
+    def broadcast(self, obj, motion=False):
+        targets = self.motion_subs if motion else self.subs
+        if not targets:
             return
         data = json.dumps(obj, separators=(",", ":"))
         with self.sub_lock:
-            for q in list(self.subs):
+            for q in list(targets):
+                if motion and q.qsize() >= 4:  # drop previews before they can delay alarms
+                    continue
                 try:
                     q.put_nowait(data)
                 except queue.Full:
@@ -2050,7 +2075,7 @@ def make_handler(hub):
                 if u.path == "/api/events":
                     return self._events(q)
                 if u.path == "/api/stream":
-                    return self._stream()
+                    return self._stream(q.get("motion") == "1")
                 if u.path == "/api/export.csv":
                     return self._export(q)
                 if u.path == "/favicon.ico":
@@ -2164,14 +2189,14 @@ def make_handler(hub):
             return self._send(200, buf.getvalue(), "text/csv; charset=utf-8",
                               {"Content-Disposition": 'attachment; filename="%s"' % name})
 
-        def _stream(self):
+        def _stream(self, motion=False):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Accel-Buffering", "no")
             self._cors()
             self.end_headers()
-            q = hub.subscribe()
+            q = hub.subscribe(motion=motion)
             try:
                 self.wfile.write(b"retry: 2000\n: hello\n\n")
                 self.wfile.flush()

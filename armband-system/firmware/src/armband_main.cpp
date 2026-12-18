@@ -144,6 +144,9 @@ void setup() {
   core::AppConfig cfg;
   cfg.devId = g_devId;
   cfg.isSim = false;
+#ifdef LIVE_MOTION_MS
+  cfg.motionPeriodMs = LIVE_MOTION_MS;
+#endif
   static core::ArmbandApp app(hal, cfg);  // after the device id is known
   g_app = &app;
   app.begin();  // probes every sensor, sends boot event + status

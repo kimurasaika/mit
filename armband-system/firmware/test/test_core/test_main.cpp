@@ -1923,6 +1923,61 @@ static int countLogs(const CaptureOut& out, const char* needle) {
   return n;
 }
 
+// Identical 25 Hz input through both paths, including a fall and an active alarm.
+static void test_live_motion_keeps_full_reports_and_events_identical() {
+  CaptureOut out[2];
+  for (int mode = 0; mode < 2; ++mode) {
+    FakeClock clk;
+    ScriptPpg ppg(&clk);
+    ScriptSkin skin;
+    ScriptImu im;
+    hal::ArmbandHal h{};
+    h.clock = &clk;
+    h.out = &out[mode];
+    h.ppg = &ppg;
+    h.skin = &skin;
+    h.imu = &im;
+    AppConfig cfg;
+    cfg.motionPeriodMs = mode ? 250 : 0;
+    ArmbandApp app(h, cfg);
+    app.begin();
+    for (clk.ms = 10; clk.ms <= 80000; clk.ms += 10) {
+      if (clk.ms == 60010) im.dropImpactStill();
+      app.loop();
+    }
+  }
+  TEST_ASSERT_EQUAL(0, out[0].count("motion"));
+  TEST_ASSERT_EQUAL(313, out[1].count("motion"));
+  TEST_ASSERT_EQUAL(40, out[1].count("telemetry"));
+  TEST_ASSERT_TRUE(out[0].count("event", "\"ev\":\"fall\"") > 0);
+  size_t j = 0;
+  uint32_t base = 0, seq = 0, extra = 0;
+  for (size_t i = 0; i < out[1].msgs.size(); ++i) {
+    JsonDocument d;
+    TEST_ASSERT_FALSE(deserializeJson(d, out[1].msgs[i].c_str()));
+    if (out[1].types[i] == "motion") {
+      TEST_ASSERT_EQUAL_UINT32(base, d["base_seq"].as<uint32_t>());
+      if (d["vitals"].is<JsonObject>()) {
+        ++extra;
+        TEST_ASSERT_EQUAL_UINT32(1000, (d["ts"].as<uint64_t>() - 1797382800000ull) % 2000);
+        TEST_ASSERT_TRUE(d["vitals"]["hr_ok"].is<bool>());
+        TEST_ASSERT_TRUE(d["vitals"]["skin"].is<float>() || d["state"] == "removed");
+      }
+      ++seq;
+      TEST_ASSERT_EQUAL_UINT32(seq, d["seq"].as<uint32_t>());
+      TEST_ASSERT_EQUAL(3, d["acc"].size());
+      TEST_ASSERT_TRUE(d["hr"].isNull());
+    } else {
+      if (out[1].types[i] == "telemetry") base = d["seq"].as<uint32_t>();
+      TEST_ASSERT_TRUE(j < out[0].msgs.size());
+      TEST_ASSERT_EQUAL_STRING(out[0].msgs[j].c_str(), out[1].msgs[i].c_str());
+      ++j;
+    }
+  }
+  TEST_ASSERT_EQUAL(39, extra);
+  TEST_ASSERT_EQUAL(out[0].msgs.size(), j);
+}
+
 static void test_armband_app_fall_gate_boot_and_worn() {
   FakeClock clk;
   CaptureOut out;
@@ -2774,9 +2829,12 @@ static void test_fall_flow_events_button_buzzer_oled() {
   TEST_ASSERT_TRUE(disp.rows[0].find("OK") != std::string::npos);
   app.onCommand("{\"v\":1,\"type\":\"cmd\",\"cmd\":\"demo\",\"on\":true}");  // demo timers 5 s / 10 s
   runApp(app, clk, 1500);
-  TEST_ASSERT_TRUE(disp.rows[2].find("SIM") != std::string::npos);  // virtual core
-  TEST_ASSERT_TRUE(disp.rows[3].find("SIM") != std::string::npos);  // virtual HR
-  TEST_ASSERT_TRUE(disp.rows[6].find("DEMO") == 0);
+  // The combined HR/core row and the activity-row DEMO marker.
+  TEST_ASSERT_TRUE(disp.rows[6].find("HR ") == 0);
+  TEST_ASSERT_TRUE(disp.rows[6].find(" C") != std::string::npos);
+  TEST_ASSERT_TRUE(disp.rows[3].find("DEMO") != std::string::npos);
+  TEST_ASSERT_EQUAL_STRING("none", lastTelemetry(out)["fall_st"]);
+  TEST_ASSERT_EQUAL_STRING("still", lastTelemetry(out)["arm_motion"]);
 
   // 1. fall test -> "fall" demo at once, 5 s still check, 10 s countdown with beeps, help
   size_t ev0 = eventList(out).size();
@@ -2811,14 +2869,13 @@ static void test_fall_flow_events_button_buzzer_oled() {
   TEST_ASSERT_TRUE(d["fall_left_s"].isNull());
   TEST_ASSERT_TRUE(disp.rows[0].find("HELP!") == 0);
   TEST_ASSERT_EQUAL(3000, buz.tones.back());  // help tone
-  // short press in help: nothing; long press (>= 3 s) clears it
+  // Past the grace interval, a single press clears help. The separate
+  // FallFlow tests also exercise the 3 s hold.
+  TEST_ASSERT_EQUAL_STRING("demo", d["fall_src"]);
   btn.down = true;
   runApp(app, clk, 300);
   btn.down = false;
   runApp(app, clk, 500);
-  TEST_ASSERT_EQUAL((int)FallState::Help, (int)app.fallFlow().state());
-  btn.down = true;
-  runApp(app, clk, 3200);
   TEST_ASSERT_TRUE(hasEvent(out, "help_clear:button", ev0));
   TEST_ASSERT_EQUAL((int)FallState::None, (int)app.fallFlow().state());
   btn.down = false;
@@ -2871,6 +2928,8 @@ static void test_fall_flow_events_button_buzzer_oled() {
   TEST_ASSERT_EQUAL(ev1, eventList(out).size());
   TEST_ASSERT_TRUE(out.logged("nothing to cancel"));
   runApp(app, clk, 600);
+  TEST_ASSERT_TRUE(disp.rows[0].find("CLEARED") == 0);
+  runApp(app, clk, 3000);  // let the 3 s acknowledgment banner expire
   TEST_ASSERT_TRUE(disp.rows[0].find("arm-24") == 0);  // normal page back
   TEST_ASSERT_FALSE(disp.big[0]);
 
@@ -3179,7 +3238,7 @@ static void test_alarm_ack_hub_vibrate_click() {
   app.begin();
   runApp(app, r.clk, 35000);
   TEST_ASSERT_EQUAL((int)Risk::Ok, (int)app.risk());
-  TEST_ASSERT_EQUAL_STRING("", r.disp.rows[1].c_str());
+  TEST_ASSERT_EQUAL_STRING("Air --.-C  --%", r.disp.rows[1].c_str());
   // no alarm yet: a click does nothing
   size_t m = r.out.msgs.size();
   r.click(app);
@@ -3216,7 +3275,7 @@ static void test_alarm_ack_hub_vibrate_click() {
   runApp(app, r.clk, 3000);
   TEST_ASSERT_EQUAL(pulses0, r.vib.pulses);
   TEST_ASSERT_EQUAL(beeps0, r.buz.beeps);
-  TEST_ASSERT_EQUAL_STRING("", r.disp.rows[1].c_str());
+  TEST_ASSERT_EQUAL_STRING("", r.disp.rows[1].c_str());  // large alarm acknowledgment banner
   m = r.out.msgs.size();
   r.click(app);
   TEST_ASSERT_EQUAL(0, eventsSince(r.out, m));
@@ -3741,6 +3800,7 @@ static void test_armband_app_no_light_sensor_nulls() {
 
 int main(int, char**) {
   UNITY_BEGIN();
+  RUN_TEST(test_live_motion_keeps_full_reports_and_events_identical);
   RUN_TEST(test_heat_index_nws_table);
   RUN_TEST(test_wet_bulb_stull);
   RUN_TEST(test_wbgt_bernard);

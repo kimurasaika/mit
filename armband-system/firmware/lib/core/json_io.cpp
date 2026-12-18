@@ -155,6 +155,48 @@ size_t whyToText(uint8_t why, char* out, size_t n) {
 }
 
 // ------------------------------------------------------------- builders -----
+static void putMotionAxes(JsonObject o, const ArmTelemetry& t) {
+  if (t.haveAcc && isNum(t.acc[0]) && isNum(t.acc[1]) && isNum(t.acc[2])) {
+    JsonArray acc = o["acc"].to<JsonArray>();
+    for (int i = 0; i < 3; ++i) acc.add(roundTo(t.acc[i], 3));
+  } else {
+    o["acc"] = nullptr;
+  }
+  putStr(o, "pose", t.pose);
+  if (t.tilt >= 0)
+    o["tilt"] = t.tilt;
+  else
+    o["tilt"] = nullptr;
+  putStr(o, "work_task", t.workTask);
+}
+
+// Transient preview, tied to a full report. Never publish raw 25 Hz samples.
+size_t buildMotion(char* out, size_t n, const MsgHeader& h, uint32_t baseSeq, const ArmTelemetry& t, bool vitals) {
+  g_arena.reset();
+  JsonDocument doc(&g_arena);
+  JsonObject o = doc.to<JsonObject>();
+  putHeader(o, "motion", h);
+  putSeqTs(o, h);
+  o["base_seq"] = baseSeq;
+  if (t.posMoving >= 0) o["pos_moving"] = t.posMoving == 1;
+  else o["pos_moving"] = nullptr;
+  if (vitals) {
+    JsonObject v = o["vitals"].to<JsonObject>();
+    putNum(v, "hr", t.hr, 1);
+    putNum(v, "hr_q", t.hrQ, 2);
+    v["hr_ok"] = t.hrOk;
+    putNum(v, "skin", t.skin, 2);
+  }
+  o["state"] = wearStateName(t.state);
+  putStr(o, "task", t.task);
+  putStr(o, "arm_motion", t.armMotion);
+  putMotionAxes(o, t);
+  o["fall_st"] = t.fallSt;
+  putStr(o, "fall_src", t.fallSource);
+  if (t.fallLeftS >= 0) o["fall_left_s"] = t.fallLeftS;
+  return finish(doc, out, n);
+}
+
 size_t buildArmTelemetry(char* out, size_t n, const MsgHeader& h, const ArmTelemetry& t) {
   g_arena.reset();
   JsonDocument doc(&g_arena);
@@ -172,21 +214,12 @@ size_t buildArmTelemetry(char* out, size_t n, const MsgHeader& h, const ArmTelem
   putNum(o, "act", t.act, 3);
   putStr(o, "act_lvl", t.actLvlKnown ? actLevelName(t.actLvl) : nullptr);
   putStr(o, "task", t.task);
+  putStr(o, "arm_motion", t.armMotion);
+  if (t.fallSource) putStr(o, "fall_src", t.fallSource);
   JsonArray chk = o["check"].to<JsonArray>();
   for (int i = 0; i < safeflow::CHK_COUNT; ++i)
     if (t.check & (1u << i)) chk.add(safeflow::checkName(i));
-  if (t.haveAcc && isNum(t.acc[0]) && isNum(t.acc[1]) && isNum(t.acc[2])) {
-    JsonArray acc = o["acc"].to<JsonArray>();
-    for (int i = 0; i < 3; ++i) acc.add(roundTo(t.acc[i], 3));
-  } else {
-    o["acc"] = nullptr;
-  }
-  putStr(o, "pose", t.pose);
-  if (t.tilt >= 0)
-    o["tilt"] = t.tilt;
-  else
-    o["tilt"] = nullptr;
-  putStr(o, "work_task", t.workTask);
+  putMotionAxes(o, t);
   if (t.posMoving >= 0)
     o["pos_moving"] = t.posMoving == 1;
   else

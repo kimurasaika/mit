@@ -49,6 +49,9 @@ const char* fallByName(FallBy b) {
 
 void FallFlow::reset() {
   tree_.reset();
+  lastSample_ = possibleAt_ = 0;
+  impactOnly_ = false;
+  possible_ = false;
   st_ = FallState::None;
   src_ = FallSrc::None;
   stateAt_ = 0;
@@ -76,6 +79,8 @@ void FallFlow::enter(FallState s, uint32_t now) {
 
 void FallFlow::start(uint32_t now, FallSrc src) {
   clickArmed_ = false;
+  possible_ = false;
+  impactOnly_ = false;
   src_ = src;
   pendingRule_ = false;
   candEdge_ = true;
@@ -100,6 +105,12 @@ uint32_t FallFlow::stageMs() const {
 }
 
 void FallFlow::pushSample(uint32_t now, float ax, float ay, float az, bool ruleFall, bool gated) {
+  // A gap invalidates the sample-count window, never an active alert.
+  if (now - lastSample_ > 120u) {
+    tree_.reset();
+    moving_ = treeGated_ = possible_ = false;
+  }
+  lastSample_ = now;
   FallTreeResult r;
   const bool verdict = tree_.push(ax, ay, az, r);
   if (gated && (tree_.tracking() || verdict)) treeGated_ = true;
@@ -132,7 +143,9 @@ void FallFlow::pushSample(uint32_t now, float ax, float ay, float az, bool ruleF
     return;
   }
 
+  if (possible_ && (tree_.recentStd(FallTree::FS) > 0.10f || now-possibleAt_ >= 8000u)) possible_=false;
   if (gated) {
+    possible_ = false;
     pendingRule_ = false;
     return;
   }
@@ -144,11 +157,22 @@ void FallFlow::pushSample(uint32_t now, float ax, float ay, float az, bool ruleF
   }
   if (verdict && r.isFall) {
     start(now, pendingRule_ ? FallSrc::TreeRule : FallSrc::Tree);
+    impactOnly_ = r.features[5] < 22.f;  // no clear rotation, do not animate a collapse
     return;
+  }
+  // An inconclusive tree result may still show unloading, impact,
+  // quiet recovery and a large orientation change. Keep this advisory local.
+  if (verdict && !r.isFall && r.features[1] < .55f && r.features[2] > 1.25f &&
+      r.features[4] < .065f && r.features[5] > 55.f) {
+    possibleAt_=now;
+    possible_=true;
   }
   // Rule alone: no tree window open (none, or its verdict was "not a fall").
   // While a window is open, wait for its verdict (<= 4.5 s).
-  if (pendingRule_ && !tree_.tracking()) start(now, FallSrc::Rule);
+  if (pendingRule_ && !tree_.tracking()) {
+    start(now, FallSrc::Rule);
+    impactOnly_ = verdict && r.features[5] < 22.f;
+  }
 }
 
 bool FallFlow::trigger(uint32_t now, FallSrc src) {

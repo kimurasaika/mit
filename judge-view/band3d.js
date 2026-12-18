@@ -9,7 +9,7 @@
 //   v.dispose();
 //
 // Posture: worker.pose (the band's telemetry, when the firmware sends it) 'sit' = sits on a crate, 'lie' = lies on
-// the back; 'stand' / 'unknown' / null = stands or walks by task / act_lvl. A fall flow (fall_st check / countdown /
+// the back; 'stand' / 'unknown' / null = stands or walks by resolved task. A fall flow (fall_st check / countdown /
 // help, status fell) always plays the fall instead (prone, the hard hat comes off).
 //
 // Needs the proximity-3d files at ../p3d/ (hub.py serves them at /p3d/). Drag to turn the camera.
@@ -22,7 +22,7 @@ const COL = { ok: '#2FE0B5', break: '#FF8A1F', fell: '#FF3B4E', close_call: '#E8
 const OFF = '#6C7079';   // theme --off: the ring when there is no live status
 const RISK = { ok: 0, caution: 1, warning: 2, danger: 3 };
 const SPEED = { still: 0, walking: 1.25, fast: 2.3, bending: 0 };
-const ACT = { rest: 0, light: 0.8, moderate: 1.25, heavy: 1.45 };
+
 const DEG = Math.PI / 180;
 const mix = (a, b, f) => a + (b - a) * f;
 
@@ -80,7 +80,9 @@ function glowTexture() {
 export async function mount(el) {
   await loadScript(new URL('../p3d/assets/models/worker_a.js', import.meta.url).href);
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  const maxRatio = Math.min(2, devicePixelRatio || 1);
+  let ratio = maxRatio, visible = false, samples = 0, frameTime = 0, goodWindows = 0;
+  renderer.setPixelRatio(ratio);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
@@ -155,7 +157,8 @@ export async function mount(el) {
 
   function resize() {
     const r = el.getBoundingClientRect();
-    if (!r.width || !r.height) return;
+    visible = r.width > 0 && r.height > 0;
+    if (!visible) return;
     renderer.setSize(r.width, r.height, false);
     camera.aspect = r.width / r.height; camera.updateProjectionMatrix();
   }
@@ -170,21 +173,41 @@ export async function mount(el) {
     if (stopped) return;
     requestAnimationFrame(frame);
     timer.update();
-    const dt = Math.min(0.05, timer.getDelta()), t = timer.getElapsed();
+    if (document.hidden || !visible) return;
+    const elapsed = timer.getDelta(), dt = Math.min(0.05, elapsed), t = timer.getElapsed();
+    // Cut pixel cost only under sustained load. Recover slowly so rendering
+    // quality does not oscillate. Never throttle the sensor or gait clocks.
+    if (elapsed > 0 && elapsed < 0.4) {
+      frameTime += elapsed;
+      samples++;
+      if (frameTime >= 1.5) {
+        const fps = samples / frameTime;
+        goodWindows = fps > 52 ? goodWindows + 1 : 0;
+        const next = fps < 30 ? Math.max(Math.min(maxRatio, 0.75), ratio * 0.8)
+          : goodWindows >= 4 ? Math.min(maxRatio, ratio * 1.15) : ratio;
+        if (Math.abs(next - ratio) > 0.01) {
+          ratio = next;
+          renderer.setPixelRatio(ratio);
+          goodWindows = 0;
+        }
+        samples = frameTime = 0;
+      }
+    }
     const st = w ? w.status : 'ok';
     const down = !!w && (st === 'fell' || w.fall_st === 'check' || w.fall_st === 'countdown' || w.fall_st === 'help') && sosBy !== 'button';
     if (down && fallT0 == null) fallT0 = t;
     if (!down) fallT0 = null;
     // posture from the band (pose), never during a fall flow
     const pose = w && !down ? w.pose : null;
-    const kp = 1 - Math.exp(-dt * 3.5);
+    // Reach 90% of the confirmed posture in ~250 ms even on a slower GPU.
+    const kp = 1 - Math.exp(-Math.min(0.25, elapsed) * 9.2);
     actor.sitW += ((pose === 'sit' ? 1 : 0) - actor.sitW) * kp;
     lieW += ((pose === 'lie' ? 1 : 0) - lieW) * kp;
     if (actor.sitW < 0.002) actor.sitW = 0;
     if (lieW < 0.002) lieW = 0;
     let speed = 0;
     if (w && !down && pose !== 'sit' && pose !== 'lie') {
-      speed = w.task && w.task in SPEED ? SPEED[w.task] : (ACT[w.act_lvl] ?? 0);
+      speed = w.task && w.task in SPEED ? SPEED[w.task] : 0;
       if (st === 'break') speed = Math.min(speed, 0.9);   // heat strain: slower
     }
     walked += speed * dt;

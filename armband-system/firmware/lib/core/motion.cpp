@@ -16,7 +16,8 @@ void FallDetector::reset() {
 bool FallDetector::push(float mag, uint32_t t) {
   if (haveLast_) {
     const uint32_t dt = t - lastT_;
-    if (dt > 0 && dt < 500) period_ = dt;
+    if (dt > 3 * IMU_PERIOD_MS) reset();
+    else if (dt > 0) period_ = dt;
   }
   lastT_ = t;
   haveLast_ = true;

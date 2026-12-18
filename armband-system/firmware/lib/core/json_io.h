@@ -69,6 +69,8 @@ struct ArmTelemetry {
   // SafeFlow (safeflow_monitor.h): "task" still | walking | fast, nullptr -> null (experimental);
   // "check" = safeflow::CHK_* bits, names from safeflow::checkName()
   const char* task = nullptr;
+  const char* fallSource = nullptr;
+  const char* armMotion = nullptr;  // independent upper-arm movement estimate for Live band
   uint16_t check = 0;
   // posture (calib.h): "pose" stand | sit | lie | unknown, nullptr -> null; "tilt" whole degrees
   // from the stand reference, < 0 -> null
@@ -118,6 +120,7 @@ struct StatusMsg {
 };
 
 // Each returns the JSON length (no newline), 0 if it did not fit.
+size_t buildMotion(char* out, size_t n, const MsgHeader& h, uint32_t baseSeq, const ArmTelemetry& t, bool vitals);
 size_t buildArmTelemetry(char* out, size_t n, const MsgHeader& h, const ArmTelemetry& t);
 size_t buildRobotTelemetry(char* out, size_t n, const MsgHeader& h, const RobotTelemetry& t);
 size_t buildEvent(char* out, size_t n, const MsgHeader& h, const EventMsg& e);

@@ -1,0 +1,162 @@
+/* SafeFlow band view. Keep the renderer and alert state colours under app control. */
+:root {
+  --bg:#080d13; --s2:#15202b; --s3:#253341; --card:#111b25;
+  --line:#293847; --muted:#b5c4d4; --dim:#a2b4c7; --off:#b2bdcc;
+  --mint:#55e6c2; --red:#ff6979; --amber:#ffd16c;
+  --pad:clamp(12px,1.2vw,24px);
+}
+body {
+  grid-template-columns: minmax(0,1.24fr) minmax(478px,1fr);
+  gap:var(--pad); padding:var(--pad);
+}
+.stage,aside {height:calc(100dvh - 2 * var(--pad))}
+.stage {
+  border-radius:20px; background:linear-gradient(#15232f,#080d13 36%,#0c141d);
+  isolation:isolate;
+}
+.stage h1 {font-size:clamp(18px,1.6vw,28px);max-width:50%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stage .sub {top:calc(24px + clamp(18px,1.6vw,28px) * 1.45);color:#c0cedb}
+.stage .state {max-width:43%;line-height:1.32;overflow-wrap:anywhere}
+.state>b {font-size:clamp(21px,2vw,36px);text-shadow:none;margin-bottom:4px}
+.stage.preview:not(.sos) .state>b {color:#d1dbe7}
+.stage .state .prev {background:#292317;border-radius:10px;max-width:min(100%,252px)}
+.stage .v3d {inset:64px 1px 94px}
+.stage .mode {top:84px;left:21px}
+.stage .look {top:132px;left:21px}
+.stage .hint3d {bottom:110px;background:#0c141d;padding:4px 8px;border-radius:6px;color:#c0cedb}
+.stage .oled {bottom:88px;max-width:94%;min-width:min(260px,94%);padding:8px 12px;border-radius:9px}
+.stage .now {
+  background:#111c27;bottom:12px;left:12px;right:12px;
+  padding:12px 16px;border-radius:13px;gap:10px;
+}
+.now span {font-size:12px;color:var(--muted);border-left:1px solid #364756;padding-left:12px}
+.now b {font-size:clamp(14px,1.08vw,19px);margin-top:2px;overflow-wrap:anywhere}
+.stage.waiting:not(.modeMap)::after {width:90%;font-weight:600;letter-spacing:-.02em;color:#c3ceda}
+.stage.waiting:not(.modeMap)::before {
+  content:"";position:absolute;top:48%;width:170px;height:170px;border:1px solid #263746;
+  border-radius:50%;transform:translateY(-50%);box-shadow:0 0 0 36px #14202c55;
+}
+.sf-seg {background:#101a24;border-radius:12px}
+.sf-seg button,.stage .sf-seg button {height:34px;padding:0 12px;border-radius:8px;font-size:13px}
+.sf-seg button[aria-pressed=true] {background:#9af1dc;color:#09241f}
+.sf-seg button[aria-pressed=false]:hover {background:#223344}
+aside {scrollbar-color:#536679 transparent;padding:2px 6px 12px 2px;gap:16px;scroll-padding:6px 0 48px}
+aside>* {flex-shrink:0}
+.top {gap:9px 14px}
+.cap {line-height:1.4;overflow-wrap:anywhere}
+.cap i {width:9px;height:9px;box-shadow:none}
+.pv .cap {color:#f4d69c}
+.g {gap:8px}
+.m,.p {border-radius:13px;padding:12px;overflow-wrap:anywhere}
+.m>span {font-weight:550;color:#cbd7e2}
+.m>b {display:block;font-size:clamp(21px,4.15cqw,32px);line-height:1.25;margin:4px 0}
+.pv .g .m b,.stale .pg .p {opacity:1}
+.m:nth-child(4) {order:-1;background:#142a32;box-shadow:inset 0 0 0 1px #346061}
+.pv .m:nth-child(4) {background:#1a2735;box-shadow:inset 0 0 0 1px #40566c}
+.m.hot {background:#2c2317}
+h3 {font-size:16px;letter-spacing:-.02em;margin-bottom:9px}
+.flow {gap:0;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.step,.step.on {border-radius:0;background:none;box-shadow:none;padding:9px 12px;line-height:1.4}
+.step+.step {border-top:1px solid var(--line)}
+.step:first-child {border-radius:13px 13px 0 0}
+.step:last-child {border-radius:0 0 13px 13px}
+.step.on {background:color-mix(in srgb,var(--st) 7%,transparent);box-shadow:inset 3px 0 var(--st)}
+.step i {font-size:13px}
+.step b {font-size:14px}
+.pv .step span {color:#ebd3a6}
+.p .pn,.p .px {overflow-wrap:anywhere}
+.p button.mini {min-height:34px}
+.btns button,select {border-radius:10px;box-shadow:inset 0 0 0 1px #405060}
+.btns button.red {background:#ab253e;box-shadow:inset 0 0 0 1px #f07180}
+.btns button.amb {background:#ffc36b;box-shadow:none}
+.btns button:hover,.p button.mini:hover {outline:1px solid white}
+body :is(.sf-seg,.btns,.p,#calBox,#trialBox,.more) :is(button,select,summary):focus-visible {outline:3px solid #a6d8ff;outline-offset:2px}
+@media (max-height:820px) {
+  aside,#tOverview {gap:11px}
+  .m {padding:9px 10px}
+  .m>b {margin:2px 0}
+  .step {padding:7px 10px}
+  .step b {display:inline;margin-right:8px}
+  .step span {font-size:13.5px}
+  .btns {gap:6px}
+  .btns button {padding:8px 11px}
+}
+@media (max-width:1100px) {
+  .stage .now {padding:10px;gap:5px}
+  .now span {padding-left:6px}
+  .now span:first-of-type {border:0;padding:0}
+  .stage .sf-seg button {padding:0 8px}
+}
+@media (max-width:940px) {
+  body {display:block;height:auto}
+  .stage {height:clamp(570px,76svh,820px);margin-bottom:14px}
+  aside {height:auto;overflow:visible;padding:0 0 24px}
+  .more {display:none}
+  .note,#res {padding:0}
+  .sf-seg button,.stage .sf-seg button,.p button.mini {height:40px}
+  .stage .look {top:138px}
+}
+@media (max-width:570px) {
+  body {--pad:9px}
+  .stage {border-radius:16px}
+  .stage h1 {top:13px;left:12px;font-size:17px}
+  .stage .sub {top:40px;left:12px;max-width:47%;font-size:12px;white-space:normal;line-height:1.3}
+  .stage .state {top:14px;right:12px;max-width:45%;font-size:12px}
+  .stage .state>b {font-size:18px}
+  .stage .state>span,.stage .state .prev,.prev b {font-size:12px}
+  .stage .state .prev {padding:6px 8px;margin-top:6px}
+  .stage .mode {top:82px;left:10px}
+  .stage .look {top:133px;left:10px}
+  .stage .sf-seg button {padding:0 7px;font-size:12px}
+  .stage .v3d {inset:134px 1px 118px}
+  .stage svg.sk {max-height:calc(100% - 340px);margin-top:40px}
+  .stage .now {left:6px;right:6px;bottom:6px}
+  .now span {font-size:11px}
+  .now b {font-size:12px}
+  .stage .oled {bottom:110px;font-size:13px}
+  .top {gap:10px}
+  .tabs {width:100%}
+  .tabs button {flex:auto;justify-content:center;padding:0 6px}
+  #tOverview .g {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pg {grid-template-columns:1fr}
+  .m>b {font-size:23px}
+  .btns button {min-height:44px}
+}
+@media (prefers-reduced-motion:reduce) {
+  .stage *,aside * {transition:none!important;animation:none!important}
+}
+/* Preserve long hardware descriptions and distinguish telemetry sources. */
+.p .pt,.p .pn,.p .px,.p .px .two>span {white-space:normal;overflow-wrap:anywhere}
+.p .px {flex-wrap:wrap}
+.p .pn>span.g {display:block;container-type:normal}
+.stage[data-motion]:not(.preview,.tagged) .sub {color:var(--mint);font-weight:600}
+.stage.tagged .sub {color:var(--amber)}
+.stage:is(.sos,.pulse) .state>b {color:color-mix(in srgb,var(--st) 72%,white)}
+.stage.sos .state {background:#30141e;border:1px solid #ff6979;padding:8px 10px;border-radius:12px}
+.stage.sos #stTxt {color:#ff9fac}
+.stage .state #stWhy {color:#c5d1de}
+@media(max-width:570px) {
+  .stage .now {grid-template-columns:1fr 1fr;gap:6px 10px;padding:7px 12px}
+  .now span:nth-of-type(odd) {border:0;padding:0}
+  .now b {margin:0}
+
+  .stage.modeMap .mode {right:9px;top:8px}
+  .stage.modeMap h1 {max-width:51%}
+
+}
+@media(max-width:350px) {
+  .stage .sf-seg button {padding:0 5px;font-size:11px}
+  .stage .sub {font-size:11px}
+}
+@media (min-width:571px) {
+  .stage .oled {bottom:clamp(94px,5.5vw,112px)}
+}
+@media (min-width:1600px) {
+  .stage .v3d {top:82px}
+  .stage .mode {top:94px}
+  .stage .look {top:142px}
+  .step b,h3 {font-size:17px}
+  .step span,.m>span,.cap,.now span {font-size:15px}
+  .m small {font-size:14px}
+  .stage .oled {bottom:112px}
+}

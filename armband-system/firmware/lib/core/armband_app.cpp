@@ -117,6 +117,7 @@ void ArmbandApp::begin() {
   ppg_.reset(ppgFs_);
   motion_.reset();
   sf_.reset();
+  armMotion_.reset();
   ect_.reset();
   kal_.reset();
   kal_.setProfile(hrRest_, age_);
@@ -142,6 +143,9 @@ void ArmbandApp::begin() {
   flashOn_ = false;
   flash_[0] = flashSub_[0] = 0;
   lastImuMs_ = lastSkinMs_ = lastAmbMs_ = lastTickMs_ = lastEctMs_ = lastTelMs_ = lastStatusMs_ = now;
+  lastMotionMs_ = now;
+  motionSeq_ = baseSeq_ = motionN_ = lastCheck_ = 0;
+  motionAcc_[0] = motionAcc_[1] = motionAcc_[2] = 0;
   lastPpgSampleMs_ = lastImuOkMs_ = lastPpgRetryMs_ = lastImuRetryMs_ = now;
   ppgStale_ = imuStale_ = false;
   lastObsMs_ = lastActMs_ = now;
@@ -191,6 +195,12 @@ void ArmbandApp::loop() {
       accSum_[1] += s.ay;
       accSum_[2] += s.az;
       ++accN_;
+      if (cfg_.motionPeriodMs) {
+        motionAcc_[0] += s.ax;
+        motionAcc_[1] += s.ay;
+        motionAcc_[2] += s.az;
+        ++motionN_;
+      }
     }
   }
 
@@ -277,6 +287,12 @@ void ArmbandApp::loop() {
     lastTelMs_ = (now - lastTelMs_ > 3 * cfg_.telemetryPeriodMs) ? now : lastTelMs_ + cfg_.telemetryPeriodMs;
     sendTelemetry(now);
   }
+  if (cfg_.motionPeriodMs && now - lastMotionMs_ >= cfg_.motionPeriodMs) {
+    lastMotionMs_ = now;  // skip missed frames, never queue a catch-up burst
+    if (baseSeq_ && sens_.imu) sendMotion(now);
+    motionAcc_[0] = motionAcc_[1] = motionAcc_[2] = 0;
+    motionN_ = 0;
+  }
   if (now - lastStatusMs_ >= cfg_.statusPeriodMs) {
     lastStatusMs_ = (now - lastStatusMs_ > 3 * cfg_.statusPeriodMs) ? now : lastStatusMs_ + cfg_.statusPeriodMs;
     sendStatus(now);
@@ -310,6 +326,7 @@ void ArmbandApp::watchFastSensors(uint32_t now) {
       imuStale_ = true;
       motion_.reset();
       sf_.resetTask();
+      armMotion_.reset();
       pose_.reset();  // pose / tilt null until samples return
       lastDyn_ = 0;
       lastImuRetryMs_ = now;
@@ -460,6 +477,7 @@ void ArmbandApp::tick(uint32_t now) {
     motion_.resetRest();
     motion_.resetFall();  // a drop + impact while the band was handled must not complete later
     sf_.resetTask();
+    armMotion_.reset();
     wornAtMs_ = now;
     haveWornAt_ = true;
     sendSimpleEvent("worn", nullptr);
@@ -1240,10 +1258,10 @@ void ArmbandApp::onCommand(const char* line) {
   }
 }
 
-MsgHeader ArmbandApp::header() {
+MsgHeader ArmbandApp::header(uint32_t sequence) {
   MsgHeader h;
   h.dev = devId_;
-  h.seq = ++seq_;
+  h.seq = sequence;
   h.tsync = hal_.clock->epochValid();
   h.ts = h.tsync ? hal_.clock->epochMs() : (uint64_t)hal_.clock->millis();
   return h;
@@ -1262,7 +1280,7 @@ void ArmbandApp::log(const char* text) {
 }
 
 void ArmbandApp::sendEvent(const EventMsg& e) {
-  const MsgHeader h = header();
+  const MsgHeader h = header(++seq_);
   publish("event", buildEvent(buf_, sizeof(buf_), h, e));
 }
 
@@ -1273,9 +1291,8 @@ void ArmbandApp::sendSimpleEvent(const char* ev, const char* detail) {
   sendEvent(e);
 }
 
-void ArmbandApp::sendTelemetry(uint32_t now) {
+void ArmbandApp::fillVitals(ArmTelemetry& t, uint32_t now) {
   const bool removed = wear_.removed();
-  ArmTelemetry t;
   if (sens_.ppg && !removed) {
     t.hr = ppg_.hr();
     t.hrQ = ppg_.quality();
@@ -1286,6 +1303,12 @@ void ArmbandApp::sendTelemetry(uint32_t now) {
     t.hrOk = true;
   }
   t.skin = removed ? NAN : skinOut(now);
+}
+
+void ArmbandApp::sendTelemetry(uint32_t now) {
+  const bool removed = wear_.removed();
+  ArmTelemetry t;
+  fillVitals(t, now);
   t.core = coreEst();
   t.coreVar = coreEstVar();
   t.psi = psi_;
@@ -1333,19 +1356,57 @@ void ArmbandApp::sendTelemetry(uint32_t now) {
     t.nScn = nScn_;
     for (int i = 0; i < nScn_; ++i) t.scn[i] = scn_[i];
   }
+  // Diagnostics are stateful. Keep their original 2 s cadence and IMU accumulator.
+  t.check = sf_.check((sens_.ppg && !removed && ppg_.ok()) ? ppg_.hr() : NAN, removed ? NAN : skinNow(now),
+                      sens_.amb ? envAmb_ : NAN);
+  lastCheck_ = t.check;
+  fillMotion(t, now);
+  t.posMoving = posm_.moving(now);  // the distance stays on the band (privacy: no location)
+  const MsgHeader h = header(++seq_);
+  baseSeq_ = h.seq;
+  vitalsPending_ = !demoOn_ && cfg_.telemetryPeriodMs > SKIN_PERIOD_MS;
+  publish("telemetry", buildArmTelemetry(buf_, sizeof(buf_), h, t));
+}
+
+void ArmbandApp::fillMotion(ArmTelemetry& t, uint32_t now) {
+  const bool removed = wear_.removed();
   t.fallSt = fallStateName(fall_.state());
   t.fallLeftS = fall_.leftS(now);
   // SafeFlow task + sensor check (safeflow_monitor.h): real sensor values only, never the demo worker.
   if (!removed && sens_.imu && !imuStale_) t.task = sf_.taskName();
-  t.check = sf_.check((sens_.ppg && !removed && ppg_.ok()) ? ppg_.hr() : NAN, removed ? NAN : skinNow(now),
-                      sens_.amb ? envAmb_ : NAN);
+  if (!removed && sens_.imu && !imuStale_ && !(t.check & safeflow::CHK_IMU_STUCK))
+    t.armMotion = fall_.impactOnly() ? "impact" :
+                  fall_.possible(now) ? "possible_fall" : armMotion_.label(pose_, now);
+  if (fall_.active()) t.fallSource = fallSrcName(fall_.src());
   t.pose = poseName(pose());  // calibrated posture (calib.h), null when not calibrated / removed / no IMU
   const float tl = tilt();
   t.tilt = isNum(tl) ? (int)lroundf(tl) : -1;
   t.workTask = workTaskName(workTask());  // hammer / carry (work_task.h), null otherwise
-  t.posMoving = posm_.moving(now);  // the distance stays on the band (privacy: no location)
-  const MsgHeader h = header();
-  publish("telemetry", buildArmTelemetry(buf_, sizeof(buf_), h, t));
+}
+
+void ArmbandApp::sendMotion(uint32_t now) {
+  ArmTelemetry t;
+  t.state = wear_.state();
+  t.check = lastCheck_;
+  fillMotion(t, now);
+  if (motionN_) {
+    t.haveAcc = true;
+    for (int i = 0; i < 3; ++i) t.acc[i] = motionAcc_[i] / (float)motionN_;
+  } else {
+    t.armMotion = t.pose = t.task = t.workTask = nullptr;
+    t.tilt = -1;
+  }
+  // Attach one extra live reading between full reports. The 1 Hz skin read,
+  // 2 s diagnostic checks and alarm/dispatch logic all keep their own clocks.
+  const bool vitals = vitalsPending_ && !demoOn_ && now - lastTelMs_ >= SKIN_PERIOD_MS;
+  if (vitals) {
+    fillVitals(t, now);
+    vitalsPending_ = false;
+  }
+  t.posMoving = posm_.moving(now);
+  // A dropped preview must not appear as lost telemetry or a lost alarm.
+  const MsgHeader h = header(++motionSeq_);
+  publish("motion", buildMotion(buf_, sizeof(buf_), h, baseSeq_, t, vitals));
 }
 
 void ArmbandApp::sendStatus(uint32_t now) {
@@ -1371,7 +1432,7 @@ void ArmbandApp::sendStatus(uint32_t now) {
   s.io.oled = hal_.display != nullptr;  // the main only passes a panel that answered on 0x3C
   s.hasCalib = true;  // names of the stored calibrations (calib.h)
   s.calib = cal_.has;
-  const MsgHeader h = header();
+  const MsgHeader h = header(++seq_);
   publish("status", buildStatus(buf_, sizeof(buf_), h, s));
 }
 

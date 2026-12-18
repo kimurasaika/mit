@@ -36,7 +36,7 @@ one phone: `views/worker-app.html#now` (also `#heat`, `#fall`, `#record`).
 - 3D tab: the sandbox must run on port 8765 (`run-wifi.ps1 -Sandbox` or `proximity-3d\start-demo.cmd`).
   Another address: `/judge/?view3d=<url>`. `proximity-3d/dist/` is not in git: on a new machine run
   `node tools/build.mjs` in `proximity-3d` first.
-- Live band with no band on the hub: a scripted virtual band plays (marked PREVIEW), so the page can be shown anywhere.
+- Live band with no band on the hub: waits for data. Use a demo button for PREVIEW or [Motion lab](tests/MOTION.md) for a 19-case synthetic replay.
 - Hub with `--sim`: the Worker app's "Now" phone takes the simulator's band and labels it "Simulated band".
 - Opened from another origin (a teammate's dev server, `file://`): start the hub with `--cors` and add `?hub=http://127.0.0.1:8081`.
   With `--cors` any web page open on that PC can read the data and send band commands: use it only on the demo laptop.
@@ -277,7 +277,7 @@ the same site in 3D, the real band, then the worker's own phone.
    "Only you see your body data. Your site lead sees safety status only."
 
 If the band is offline: say so; the Site lead and Worker app run on the simulated crew and the replay,
-the Live band tab plays its PREVIEW band, and the 3D tab stays on SIMULATION.
+the Live band tab waits for data unless preview was requested, and the 3D tab stays on SIMULATION.
 
 Simulation only. Not safety-certified.
 

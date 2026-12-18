@@ -142,6 +142,11 @@ class FallFlow {
   bool takeClick();
   bool takeTreeVerdict(FallTreeResult& out);
 
+  // Low-impact evidence for Live band only. No buzzer, SOS or dispatch.
+  bool impactOnly() const { return st_ == FallState::Check && impactOnly_; }
+  bool possible(uint32_t now) const {
+    return possible_ && now-possibleAt_ < 8000u && now-lastSample_ <= 120u && !active();
+  }
   const FallTree& tree() const { return tree_; }
 
  private:
@@ -153,6 +158,8 @@ class FallFlow {
   uint32_t stageMs() const;  // length of the current check / countdown
 
   FallTree tree_;
+  uint32_t lastSample_, possibleAt_;
+  bool possible_, impactOnly_;
   FallState st_;
   FallSrc src_;
   uint32_t stateAt_;
