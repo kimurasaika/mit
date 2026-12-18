@@ -536,7 +536,8 @@ function ingest(m) {
   if (!m || m.v !== 1 || !m.dev) return;
   const x = W[m.dev] ||= newW();
   x.last = Date.now(); x.offline = false;
-  if (m.__hub) x.real = true;          // a real band through team-bridge.js (or the hub's simulator: see bandOf)
+  if (m.__hub && !x.real) { x.real = true; x.fLevel = undefined; x.timeScale = 1; x.t = x.tAt = null;   // real time, from its own messages only (not the simulator's 6x)
+    const v = (recLoad("rec") || {}).bands?.[m.dev]; x.rec = v && Date.now() - v.t < 3 * 3600e3 ? v.rec : undefined; }          // a real band through team-bridge.js (or the hub's simulator: see bandOf)
   if (m.type === "telemetry") { const b = statusOf(x), nowT = Date.now();
     if (x.t && x.tAt) updateRec(x, x.t, Math.min(60, (nowT - x.tAt) / 1000) * (x.timeScale || 1)); x.tAt = nowT; x.t = m; x.onBreak = m.state === "resting"; bandSeen(x, m);
     if (m.fall_st === "none") x.testFall = false;   // the band's fall flow is over (see bandEvent)
@@ -557,6 +558,8 @@ function alert(dev, s, txt) { const x = W[dev] || {}, e = { t: Date.now(), d: de
    its entries again on every load. A fall test from the hub is a drill and is not recorded. */
 const HARM_KEY = "safeflow.harm.v1", HARM_W = { fall: 3, sos: 2, heat: 1 }, HARM_WORD = { fall: "fall", sos: "SOS", heat: "heat strain" };
 const HARM_R = [[0, [255, 194, 51]], [.4, [255, 122, 26]], [1, [255, 59, 78]]];
+const liveBand = d => { const x = W[d]; return !!(x && x.real) && (bandOf(d) || {}).kind === "live"; };   // a real band sending now (not the hub's simulator, a demo or a test feed)
+const realShare = A => A.rsec > 0 ? `Real bands: ${A.rsec < A.sec / 100 ? "under 1" : Math.round(A.rsec / A.sec * 100)}% of this crew's time, the rest simulated` : "All simulated";
 const harmKind = e => e.s === "rest" ? "heat" : e.s === "fall" && !e.test ? (e.sos ? "sos" : "fall") : null;
 const HARM_SAVED = (() => { try { const r = JSON.parse(localStorage.getItem(HARM_KEY) || "[]"), now = Date.now();
   return Array.isArray(r) ? r.filter(e => e && HARM_W[e.k] && e.t >= SHIFT0 && e.t <= now && Number.isFinite(e.x) && Number.isFinite(e.y)) : []; } catch (err) { return []; } })();
@@ -872,7 +875,7 @@ function frame(nowMs) {
       const sx = (dx - dy); if (Math.abs(sx) > .01) x.face = sx > 0 ? 1 : -1; }
     else x.speed = 0;
     if (s === "ok" && !x.onBreak && x.speed > 0) { const nm = Object.entries(SITE.mach).find(([, m]) => m.kind !== "TC" && Math.hypot(x.x - m.x, x.y - m.y) < m.r * .75);
-      if (nm && Date.now() - (x.lastClose || 0) > 900e3 && Math.random() < dt * .04) { x.lastClose = Date.now(); CLOSE.push({ t: Date.now(), x: x.x, y: x.y, m: nm[0] }); } } }
+      if (nm && Date.now() - (x.lastClose || 0) > 900e3 && Math.random() < dt * .04) { x.lastClose = Date.now(); const cc = { t: Date.now(), x: x.x, y: x.y, m: nm[0] }; if (liveBand(d)) { cc.real = 1; recKeep("close", cc); } CLOSE.push(cc); } } }
   buildView();
   if (MODE === "ins") { requestAnimationFrame(frame); return; }   // Insights cover the map: keep the crew moving, skip drawing
   const fallen = replayT == null && VIEW.find(v => v.s === "fall" && !v.helped && performance.now() - (v.fellAt || 0) < 12000);
@@ -1102,9 +1105,9 @@ const SUNP = new Map();   // operational only, never shown: the open sun spell o
 // operational only, never shown: band -> {t, a} of its last sun spell that reached the band's limit. Only HOW MANY
 // different bands is used, so a count of 1-4 people can be shown as "fewer than 5" (as Fatigue does)
 const SUNHIT = new Map();
-function newArea() { return { sec: 0, brk: 0, lunch: 0, act: [0, 0, 0, 0], wact: [0, 0, 0, 0], tgt: 0, wtg: 0, hot: 0, fat: 0, fatSec: 0, n: 0, adv: 0, onT: 0, late: 0, sun: 0 }; }
-function addArea(o, s) { for (const k of ["sec", "brk", "lunch", "tgt", "wtg", "hot", "fat", "fatSec", "adv", "onT", "late", "sun"]) o[k] += s[k]; for (let i = 0; i < 4; i++) { o.act[i] += s.act[i]; o.wact[i] += s.wact[i]; } return o; }
-function closeSlot(s) { if (!s.ids) return; s.ids.cell.forEach((set, c) => s.cn[c] = Math.min(255, set.size)); s.ids.area.forEach((set, a) => s.area[a].n = set.size); s.ids.pos.forEach((set, a) => s.pn[a] = set.size); s.ids = null; }
+function newArea() { return { sec: 0, brk: 0, lunch: 0, act: [0, 0, 0, 0], wact: [0, 0, 0, 0], tgt: 0, wtg: 0, hot: 0, fat: 0, fatSec: 0, n: 0, adv: 0, onT: 0, late: 0, sun: 0, rsec: 0 }; }   // rsec: seconds from real bands
+function addArea(o, s) { for (const k of ["sec", "brk", "lunch", "tgt", "wtg", "hot", "fat", "fatSec", "adv", "onT", "late", "sun", "rsec"]) o[k] += s[k]; for (let i = 0; i < 4; i++) { o.act[i] += s.act[i]; o.wact[i] += s.wact[i]; } return o; }
+function closeSlot(s) { if (!s.ids) return; s.ids.cell.forEach((set, c) => s.cn[c] = Math.min(255, Math.max(s.cn[c], set.size))); s.ids.area.forEach((set, a) => s.area[a].n = Math.max(s.area[a].n, set.size)); s.ids.pos.forEach((set, a) => s.pn[a] = Math.max(s.pn[a], set.size)); s.ids = null; }
 function slotAt(t) {
   const i = Math.floor((t - SHIFT0) / SLOT);
   if (openSlot && openSlot.i === i) return openSlot;
@@ -1112,19 +1115,19 @@ function slotAt(t) {
   const d = new Date(SHIFT0 + i * SLOT);
   return openSlot = SL[i] = SL[i] || { i, t0: d.getTime(), h: d.getHours(), morn: morning(d.getTime()), sec: new Float32Array(NC), act: new Float32Array(NC), sun: new Float32Array(NC), cn: new Uint8Array(NC),
     area: [0, 1, 2, 3].map(newArea), pn: new Uint16Array(AREA.length), ids: { cell: new Map(), area: [0, 1, 2, 3].map(() => new Set()), pos: AREA.map(() => new Set()) } }; }
-const cnOf = (s, c) => s.ids ? (s.ids.cell.get(c)?.size || 0) : s.cn[c];
-const anOf = (s, a) => s.ids ? s.ids.area[a].size : s.area[a].n;
-const pnOf = (s, a) => s.ids ? s.ids.pos[a].size : s.pn[a];
+const cnOf = (s, c) => s.ids ? Math.max(s.ids.cell.get(c)?.size || 0, s.cn[c]) : s.cn[c];
+const anOf = (s, a) => s.ids ? Math.max(s.ids.area[a].size, s.area[a].n) : s.area[a].n;
+const pnOf = (s, a) => s.ids ? Math.max(s.ids.pos[a].size, s.pn[a]) : s.pn[a];
 // one sample of one band: where (cell, area), activity, status (ok | rest = needs a break | fall | brk = on a break),
 // sn = the band's sun timer {on = in hot sun now, min = sun minutes, lim = its limit} (kit band; null without a light sensor)
 function insSample(t, d, x, y, z, act, rec, st, wb, sec, home, sn) {
   home = home >= 0 && home < 4 ? home : 0;
-  const s = slotAt(t), A = s.area[home], ai = ACTI[act] ?? 1, brk = st === "brk", pa = posArea(x, y, z);
+  const real = liveBand(d), s = slotAt(t), A = s.area[home], ai = ACTI[act] ?? 1, brk = st === "brk", pa = posArea(x, y, z);
   const c = Math.max(0, Math.min(GC - 1, Math.floor(x / CELL))) + GC * Math.max(0, Math.min(GR - 1, Math.floor(y / CELL)));
   s.sec[c] += sec; s.act[c] += (brk ? 0 : ai) * sec;
   if (s.ids) { let set = s.ids.cell.get(c); if (!set) s.ids.cell.set(c, set = new Set()); set.add(d); s.ids.area[home].add(d); s.ids.pos[pa].add(d); }
   if (brk && s.h === 12) A.lunch += sec;                       // lunch hour: neither rest nor work time
-  else { A.sec += sec; if (brk) A.brk += sec; A.act[brk ? 0 : ai] += sec; if (!brk) A.wact[ai] += sec;
+  else { A.sec += sec; if (real) A.rsec += sec; if (brk) A.brk += sec; A.act[brk ? 0 : ai] += sec; if (!brk) A.wact[ai] += sec;
     // target rest (min/h x s) from the work the bands MEASURE, not the crew's planned load: a work sample takes the
     // TB MED 507 row of its own activity; a break sample takes the crew's average in this 10-min slot (moderate before any work)
     const cat = heatCat(wbZone(home, t, s.morn)), ws = A.wact[0] + A.wact[1] + A.wact[2] + A.wact[3];
@@ -1135,14 +1138,49 @@ function insSample(t, d, x, y, z, act, rec, st, wb, sec, home, sn) {
   if (rec != null) { A.fat += rec * sec; A.fatSec += sec; }
   if (sn) { if (sn.on && !brk && st !== "fall") { A.sun += sec; s.sun[c] += sec; }
     const p = SUNP.get(d); if (sn.min > 0) SUNP.set(d, { m: Math.max(p ? p.m : 0, sn.min), lim: sn.lim || 45, a: home });
-    else if (p) { SUNK.push({ t, a: p.a, min: p.m, hit: p.m >= p.lim }); if (p.m >= p.lim) SUNHIT.set(d, { t, a: p.a }); SUNP.delete(d); } }
+    else if (p) { const sk = { t, a: p.a, min: p.m, hit: p.m >= p.lim }; if (real) { sk.real = 1; recKeep("sun", sk); } SUNK.push(sk); if (p.m >= p.lim) SUNHIT.set(d, { t, a: p.a }); SUNP.delete(d); } }
   const was = LASTST.get(d); LASTST.set(d, st);
   if (st === "rest" && was !== "rest" && !PEND.has(d)) { PEND.set(d, { t, A }); A.adv++; }
   const p = PEND.get(d);
   if (p && (brk || t - p.t > LATE)) { p.A[brk && t - p.t <= LATE ? "onT" : "late"]++; PEND.delete(d); } }
 // Time to help = fall to first helper: an SOS (help from the button, no fall) and a hub fall test are left out
 function insRescue(dev) { const v = W[dev]; if (v && v.fellAt && !v.sos && !v.testFall) RESC.push({ t: Date.now(), a: posArea(v.x, v.y, v.z || 0), sec: (performance.now() - v.fellAt) / 1000 }); }
-function insReset() { SL.length = 0; openSlot = null; PREV0 = null; LASTST.clear(); PEND.clear(); HOME.clear(); RESC.length = 0; DC = null; SUNP.clear(); SUNHIT.clear(); BUZZ.clear(); ALARMS.length = FALLC.length = HELPC.length = SUNK.length = 0; }
+function insReset() { SL.length = 0; openSlot = null; PREV0 = null; LASTST.clear(); PEND.clear(); HOME.clear(); RESC.length = 0; DC = null; SUNP.clear(); SUNHIT.clear(); BUZZ.clear(); ALARMS.length = FALLC.length = HELPC.length = SUNK.length = 0; if (REC_READY) recRestore(); }
+/* ---- the shift record: kept in this browser for today's shift, so a reload keeps the map layers ----
+   Sun and Activity: the 10-minute blocks, totals only as the blocks keep them (no ids, no paths), the open one too.
+   Incidents and the Sun labels: the real bands' close calls and sun spells (when, where, how long; never who).
+   Fatigue: a real band's last fatigue estimate, so it carries on after a reload.
+   One record per data mode (real + simulated, ?sim=0 real only, ?live=0 simulated only): a mode never overwrites another. */
+const REC_MODE = (q => q.get("sim") === "0" ? "live" : q.get("live") === "0" ? "sim" : "mixed")(new URLSearchParams(location.search));
+const recKey = k => `safeflow.${k}.v1.${REC_MODE}`, r1 = v => Math.round(v * 10) / 10;
+let REC_READY = false;
+function recLoad(k) { try { const r = JSON.parse(localStorage.getItem(recKey(k)) || "null"); return r && r.shift === SHIFT0 ? r : null; } catch (e) { return null; } }
+function recStore(k, r) { try { localStorage.setItem(recKey(k), JSON.stringify({ shift: SHIFT0, ...r })); } catch (e) { /* storage off or full: kept for this visit only */ } }
+function recKeep(k, o) { const old = (recLoad(k) || {}).list || []; recStore(k, { list: old.filter(q => q.t >= SHIFT0).concat([{ ...o, real: undefined }]).slice(-1000) }); }
+function slotOut(s) { return { t0: s.t0, h: s.h, morn: s.morn, sec: Array.from(s.sec, r1), act: Array.from(s.act, r1), sun: Array.from(s.sun, r1),
+  cn: Array.from(s.cn, (v, c) => cnOf(s, c)), pn: Array.from(s.pn, (v, a) => pnOf(s, a)), area: s.area.map((A, a) => ({ ...A, act: [...A.act], wact: [...A.wact], n: anOf(s, a) })) }; }
+function slotIn(o, open) {
+  const ok = o && [o.sec, o.act, o.sun, o.cn].every(v => Array.isArray(v) && v.length === NC) && Array.isArray(o.pn) && o.pn.length === AREA.length && Array.isArray(o.area) && o.area.length === 4;
+  const i = ok ? Math.round((o.t0 - SHIFT0) / SLOT) : -1; if (i < 0 || SHIFT0 + i * SLOT !== o.t0) return null;
+  const four = v => Array.isArray(v) && v.length === 4 ? v.map(Number) : [0, 0, 0, 0];
+  return { i, t0: o.t0, h: o.h, morn: o.morn, sec: Float32Array.from(o.sec), act: Float32Array.from(o.act), sun: Float32Array.from(o.sun), cn: Uint8Array.from(o.cn), pn: Uint16Array.from(o.pn),
+    area: o.area.map(A => ({ ...newArea(), ...A, act: four(A.act), wact: four(A.wact) })),
+    ids: open ? { cell: new Map(), area: [0, 1, 2, 3].map(() => new Set()), pos: AREA.map(() => new Set()) } : null }; }
+function recSave() { if (!REC_READY) return;
+  recStore("slots", { slots: SL.filter(Boolean).map(slotOut) });
+  const bands = (recLoad("rec") || {}).bands || {}; for (const [d, x] of Object.entries(W)) if (x.real && x.rec != null) bands[d] = { rec: r1(x.rec), t: Date.now() };
+  recStore("rec", { bands }); }
+// after the simulator made the morning: the saved blocks replace its blocks for the same times; the kept close calls and sun
+// spells join its own. Again after insReset (?sim=0 drops the simulated morning).
+function recRestore() {
+  const now = Date.now(), cur = Math.floor((now - SHIFT0) / SLOT), fine = q => q && Number.isFinite(q.t) && q.t >= SHIFT0 && q.t <= now;
+  for (const o of (recLoad("slots") || {}).slots || []) { const s = slotIn(o, Math.round((o.t0 - SHIFT0) / SLOT) === cur); if (!s || s.i > cur) continue;
+    SL[s.i] = s; if (openSlot && openSlot.i === s.i) openSlot = s; }
+  for (const c of (recLoad("close") || {}).list || []) if (fine(c) && Number.isFinite(c.x) && Number.isFinite(c.y) && !CLOSE.some(q => q.real && q.t === c.t)) CLOSE.push({ t: c.t, x: c.x, y: c.y, m: c.m, real: 1 });
+  CLOSE.sort((a, b) => a.t - b.t);
+  for (const k of (recLoad("sun") || {}).list || []) if (fine(k) && k.a >= 0 && k.a < 4 && Number.isFinite(k.min) && !SUNK.some(q => q.real && q.t === k.t)) SUNK.push({ t: k.t, a: k.a, min: k.min, hit: !!k.hit, real: 1 });
+  REC_READY = true; }
+setInterval(recSave, 30e3); addEventListener("pagehide", recSave);
 function homeOf(d, x) { if (S[d]) return S[d].zone; if (!x.onBreak) { const a = posArea(x.x, x.y, x.z || 0); if (a < 4) HOME.set(d, a); } return HOME.get(d) ?? 0; }
 // every band on site counts, the real one (Worker 26 through the bridge) like everyone else
 let insLast = Date.now();
@@ -1165,13 +1203,13 @@ function insData() {
       A[a].n = Math.max(A[a].n, n); Hh.area[a].n = Math.max(Hh.area[a].n, n); if (recent) { addArea(LH[a], src); LH[a].n = Math.max(LH[a].n, n); } }
     Hh.an = Math.max(Hh.an, an);
     for (let a = 0; a < AREA.length; a++) { const n = pnOf(s, a); Hh.pn[a] = Math.max(Hh.pn[a], n); PN[a] = Math.max(PN[a], n); } }
-  const close = CLOSE.filter(c => c.t >= SHIFT0), falls = EVENTS.filter(e => e.s === "fall" && !e.sos && !e.test && e.t >= SHIFT0 && e.x != null);   // an SOS (button) is a help call, not a fall; a hub fall test is a drill
+  const close = CLOSE.filter(c => c.t >= SHIFT0), falls = harmRec().filter(e => e.k === "fall");   // an SOS (button) is a help call, not a fall; a hub fall test is a drill
   for (const c of close) { const Hh = H[hIx(c.t)]; if (Hh) Hh.inc[posArea(c.x, c.y, 0)]++; }
   for (const f of falls) { const Hh = H[hIx(f.t)]; if (Hh) { const a = posArea(f.x, f.y, f.z || 0); Hh.inc[a]++; Hh.fall[a]++; } }
-  const fat = { bins: [0, 0, 0, 0], sum: 0, n: 0, area: [0, 1, 2, 3].map(() => ({ sum: 0, n: 0, low: 0 })) }; let onSite = 0, down = 0;
+  const fat = { bins: [0, 0, 0, 0], sum: 0, n: 0, area: [0, 1, 2, 3].map(() => ({ sum: 0, n: 0, low: 0, real: 0 })) }; let onSite = 0, down = 0;
   for (const [d, x] of Object.entries(W)) { const st = statusOf(x); if (st === "off") continue; onSite++; if (st === "fall") down++; if (x.rec == null) continue;
     const li = Math.max(0, LEVELS.findIndex(l => x.rec >= l.min)), F = fat.area[S[d] ? S[d].zone : HOME.get(d) ?? 0] || fat.area[0];
-    fat.bins[li]++; fat.sum += x.rec; fat.n++; F.sum += x.rec; F.n++; if (li >= 2) F.low++; }
+    fat.bins[li]++; fat.sum += x.rec; fat.n++; F.sum += x.rec; F.n++; if (li >= 2) F.low++; if (liveBand(d)) F.real++; }
   const help = RESC.filter(r => r.t >= SHIFT0).map(r => r.sec).sort((a, b) => a - b), hl = help.length;
   const tot = A.reduce((o, a) => addArea(o, a), newArea()); tot.n = sum(A.map(a => a.n));
   const h1 = H[0] ? H[0].area.reduce((o, a) => addArea(o, a), newArea()) : null;
@@ -1282,16 +1320,17 @@ function mapTip(a) { const D = insD();
     const n = harmIn(harmRec(), a), tot = n.fall + n.sos + n.heat;
     return `${AREA[a]} · shift to date\n${harmTxt(n)}${tot ? `\n${n.live ? `${n.live} from real bands, ${tot - n.live} simulated` : "All simulated"}` : ""}\nMap weight: fall 3, SOS 2, heat strain 1 · fall tests not recorded`; }
   if (LAYER === "inc") { if (D.PN[a] < K_MIN) return `${AREA[a]}\nFewer than 5 people here today: not shown`;
-    const cc = D.close.filter(c => posArea(c.x, c.y, 0) === a).length, f = D.falls.filter(e => posArea(e.x, e.y, e.z || 0) === a).length;
-    return `${AREA[a]} · shift to date\n${f} fall${f === 1 ? "" : "s"} · ${cc} close call${cc === 1 ? "" : "s"}\nUp to ${D.PN[a]} people here at a time`; }
+    const cl = D.close.filter(c => posArea(c.x, c.y, 0) === a), fl = D.falls.filter(e => posArea(e.x, e.y, e.z || 0) === a), cc = cl.length, f = fl.length;
+    const rc = cl.filter(c => c.real).length, rf = fl.filter(e => e.src === "live").length;
+    return `${AREA[a]} · shift to date\n${f} fall${f === 1 ? "" : "s"} · ${cc} close call${cc === 1 ? "" : "s"}${f + cc ? `\n${rf + rc ? `Real bands: ${rf} fall${rf === 1 ? "" : "s"} · ${rc} close call${rc === 1 ? "" : "s"}, the rest simulated` : "All simulated"}` : ""}\nUp to ${D.PN[a]} people here at a time`; }
   if (a > 3) return `${AREA[a]}\nPeople on a break count with their own crew`;
   if (LAYER === "sun") { const L = sunLab(D, a); if (!L) return `${AREA[a]} crew\nFewer than 5 people: not shown`;
-    return `${AREA[a]} crew · shift to date\nIn hot sun ${Math.round(L.p * 100)}% of working time\n${L.m != null ? `Before a shade break: ${Math.round(L.m)} min (median of ${L.n} sun spells)${L.hit ? `; ${hitTxt(L.hit)} reached the band's limit` : ""}` : "Fewer than 5 sun spells so far"}\nFrom the bands' light sensor and heat index, estimated`; }
+    return `${AREA[a]} crew · shift to date\nIn hot sun ${Math.round(L.p * 100)}% of working time\n${L.m != null ? `Before a shade break: ${Math.round(L.m)} min (median of ${L.n} sun spells)${L.hit ? `; ${hitTxt(L.hit)} reached the band's limit` : ""}` : "Fewer than 5 sun spells so far"}\nFrom the bands' light sensor and heat index, estimated\n${realShare(D.A[a])}`; }
   if (LAYER === "fat") { const F = D.fat.area[a]; if (F.n < K_MIN) return `${AREA[a]} crew\nFewer than 5 people: not shown`; const l = rawLevel(F.sum / F.n);
-    return `${AREA[a]} crew · now · ${F.n} people\nAverage ${l.name} (REC ${l.rec}, estimated)\nVery tired or worse: ${F.low ? F.low < K_MIN ? "fewer than 5" : F.low : "no one"}`; }
+    return `${AREA[a]} crew · now · ${F.n} people\nAverage ${l.name} (REC ${l.rec}, estimated)\nVery tired or worse: ${F.low ? F.low < K_MIN ? "fewer than 5" : F.low : "no one"}\n${F.real ? `${F.real} of them on a real band, the rest simulated` : "All simulated"}`; }
   if (LAYER === "act") { const A = D.LH[a], tw = sum(A.wact); if (A.n < K_MIN || !tw) return `${AREA[a]} crew\nFewer than 5 people: not shown`;
     // same denominator as the map label: share of WORKING time (breaks apart)
-    return `${AREA[a]} crew · last hour · share of working time\n${ACTW.map((w, i) => `${i ? w : "Still"} ${Math.round(A.wact[i] / tw * 100)}%`).join(" · ")}\nOn a break ${Math.round(A.brk / Math.max(1, A.sec) * 100)}% of all time · from band motion, estimated`; }
+    return `${AREA[a]} crew · last hour · share of working time\n${ACTW.map((w, i) => `${i ? w : "Still"} ${Math.round(A.wact[i] / tw * 100)}%`).join(" · ")}\nOn a break ${Math.round(A.brk / Math.max(1, A.sec) * 100)}% of all time · from band motion, estimated\n${realShare(A)}`; }
   return null; }
 const RAMP = { sun: "linear-gradient(90deg,#3A3F48,#C9A227,#FFD34D)", fat: "linear-gradient(90deg,#FF3B4E 20%,#FF7A1A 40%,#FFC233 60%,#2FE0B5 90%)", heat: "linear-gradient(90deg,#FFC233,#FF7A1A 40%,#FF3B4E)", inc: "linear-gradient(90deg,rgba(120,24,38,.6),#FF3B4E,#FFC4C8)" };
 function layerLegend() { const D = insD(), few = `<span class="hide-s"><i class="sw hatch"></i>Fewer than 5 people</span>`;
@@ -1481,7 +1520,7 @@ $("go").onclick = () => { const url = $("url").value.trim(); $("connect").classL
     client.on("connect", () => { client.subscribe("safedor/v1/#"); $("srcTxt").textContent = "Live"; $("src").style.setProperty("--c", "var(--mint)"); });
     client.on("message", (topic, buf) => { try { const m = JSON.parse(buf.toString()); const fresh = !W[m.dev]; ingest(m); if (fresh && W[m.dev]) { const x = W[m.dev]; x.tx = x.x = 35 + Math.random() * 25; x.ty = x.y = 15 + Math.random() * 15; } } catch (e) {} }); };
   sc.onerror = () => { $("srcTxt").textContent = "No internet for MQTT"; }; document.head.appendChild(sc); };
-fit(); legend(); tickClock(); sim(); buildView(); side(); setLayer(LAYER); setMode(MODE);
+fit(); legend(); tickClock(); sim(); recRestore(); buildView(); side(); setLayer(LAYER); setMode(MODE);
 setInterval(() => snap(Date.now()), 5000);
 requestAnimationFrame(t => { last = t; frame(t); });
 </script></body></html>

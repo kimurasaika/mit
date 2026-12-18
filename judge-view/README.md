@@ -60,6 +60,15 @@ Smooth blobs per area or 8 m ground cell, never a dot per person. Hover an area 
 | **Fatigue** | average crew fatigue per crew area, now | REC model from movement and rest, estimated |
 | **Activity** | work load, last hour, share of working time (rest / light / moderate / heavy) | band motion, estimated |
 
+Every layer's hover text says how much of its numbers come from real bands and how much is simulated: Sun and
+Activity give the share of the crew's time, Fatigue how many people are on a real band, Heat and Incidents counts.
+
+The shift record is kept in the browser for today's shift, so a reload keeps the layers: the 10-minute blocks (totals
+only, no ids or paths), the real bands' close calls and sun spells (when, where, how long; never who) and a real band's
+last fatigue estimate (`localStorage` `safeflow.<slots|close|sun|rec>.v1.<mode>`, one record per data mode, so
+Simulated only or Real bands only never overwrite the mixed record). A real band runs its own fatigue estimate in real
+time from its own messages (or picks up its saved one), not the simulated worker's at the simulator's 6x.
+
 ### Insights (shift to date, whole site)
 
 | part | what it shows |
