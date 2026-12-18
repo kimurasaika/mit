@@ -33,7 +33,8 @@ Live band look: `views/live-band.html?look=3d` or `?look=skeleton`;
 Site lead: `views/site-lead.html?view=insights`, `?layer=inc` / `fat` / `act` (Heat is the default);
 one phone: `views/worker-app.html#now` (also `#heat`, `#fall`, `#record`).
 
-- 3D tab: the sandbox must run on port 8765 (`run-wifi.ps1 -Sandbox` or `proximity-3d\start-demo.cmd`).
+- 3D tab: on the laptop it uses the sandbox on port 8765 (`run-wifi.ps1 -Sandbox` or `proximity-3d\start-demo.cmd`)
+  when it answers, else the hub's copy at `/p3d/index.html?lead=1` (no build; simulated crew only, no LIVE DATA).
   Another address: `/judge/?view3d=<url>`. `proximity-3d/dist/` is not in git: on a new machine run
   `node tools/build.mjs` in `proximity-3d` first.
 - Live band with no band on the hub: a scripted virtual band plays (marked PREVIEW), so the page can be shown anywhere.

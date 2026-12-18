@@ -58,9 +58,22 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
   // anywhere else (the public judge link) the static copy on Cloudflare's edge at /3d/ (proximity-3d/cloudflare):
   // ~5 MB compressed, 1-2 s on the venue Wi-Fi instead of ~35 s through the tunnel, simulated crew only.
   const onLaptop = location.protocol === "file:" || /^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname);
-  const view3d = q.get("view3d") || (onLaptop
-    ? "http://127.0.0.1:8765/dist/proxsim-3d.html?lead=1&hub=" + encodeURIComponent(hub)
-    : "/3d/proxsim-3d.html?lead=1");
+  const SANDBOX = "http://127.0.0.1:8765/dist/proxsim-3d.html?lead=1&hub=" + encodeURIComponent(hub);
+  // the same 3D app served by the hub at /p3d/ (no build, no second server): simulated crew only, LIVE DATA needs the sandbox
+  const HUB3D = location.protocol.startsWith("http") ? "/p3d/index.html?lead=1" : null;
+  let fromHub = false;
+  async function sandboxUp() {   // is the sandbox server answering on 8765? (no-cors: any answer counts, no answer = down)
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 1500);
+    try { await fetch("http://127.0.0.1:8765/api/ping", { mode: "no-cors", cache: "no-store", signal: c.signal }); return true; }
+    catch (e) { return false; } finally { clearTimeout(t); }
+  }
+  async function view3d() {
+    fromHub = false;
+    if (q.get("view3d")) return q.get("view3d");
+    if (!onLaptop) return "/3d/proxsim-3d.html?lead=1";
+    if (!HUB3D || await sandboxUp()) return SANDBOX;
+    fromHub = true; return HUB3D;
+  }
   const frame = document.getElementById("frame"), hint = document.getElementById("hint"), srcSel = document.getElementById("src");
   const VIEWS = ["site", "3d", "band", "worker"];
   let siteLead = null;  // the team's site-lead UI (views/site-lead.html) when it is in the folder
@@ -86,7 +99,11 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
     for (const b of document.querySelectorAll(".sf-seg button")) b.setAttribute("aria-pressed", b.dataset.view === view);
     hint.className = "sf-glass hint";
     if (view === "3d") {
-      const about = onLaptop
+      const url = await view3d();
+      if (my !== showSeq) return;  // another tab was picked while we checked the sandbox
+      const about = fromHub
+        ? "3D site from the hub (simulated crew). For LIVE DATA start the sandbox with <code>hub\\run-wifi.ps1 -Sandbox</code> (port 8765) and open this tab again."
+        : onLaptop
         ? "3D site = our proximity-3d sandbox. Start it with <code>hub\\run-wifi.ps1 -Sandbox</code> (port 8765), then press LIVE DATA in it. Other address: <code>?view3d=</code>."
         : "3D site = a model of the construction site with a simulated crew. The real band is on the <b>Live band</b> tab.";
       // wait-time note while the 3D page downloads (one 23 MB file, ~5 MB compressed)
@@ -102,7 +119,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
         hint.innerHTML = about;
         setTimeout(() => { if (my === showSeq) hint.className = "sf-glass hint"; }, 9000);
       }, { once: true });
-      frame.src = view3d;
+      frame.src = url;
     } else if (view === "band") frame.src = "views/live-band.html" + dataParams();
     else if (view === "worker") frame.src = "views/worker-app.html" + dataParams();
     else {
