@@ -273,8 +273,8 @@ const SITE = {
     "TC-01": { x: 77, y: 38, r: 4, jib: 33, name: "Tower crane", kind: "TC", op: "arm-02" },
     "CP-02": { x: 64, y: 57, r: 5.5, name: "Concrete pump", kind: "CP", op: "arm-05" } },
   zones: [[35, 11, 34, 22, "Tower B slab"], [3, 38, 32, 29, "Excavation"], [50, 47, 26, 19, "Pump area"], [80, 5, 28, 26, "Crane yard"]] };
+// the simulator's sun model: where the simulated crew gets hot (sunAt). Not drawn: the Heat layer is the harm record
 const HOT = [[18, 52, 19, .9], [63, 57, 15, .7], [93, 17, 16, .8], [52, 22, 23, .45], [96, 59, 14, -1.1]];
-const HOT_LIVE = [];   // [x, y, r, w] at a real band, w from its heat RISK only (team-bridge.js); drawn on the Heat layer, never in sunAt()
 const sunAt = (x, y) => Math.max(0, Math.min(1, .35 + HOT.reduce((v, [cx, cy, r, w]) => v + w * Math.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (r * r)), 0)));
 
 /* ============ kit band (17 Dec): sun timer, alerts answered, fall checks, SOS, band health ============ */
@@ -464,12 +464,6 @@ function drawGround(c) {
   // slab of ground with a soft edge glow
   c.shadowColor = "rgba(0,0,0,.8)"; c.shadowBlur = 40 * DPR;
   c.fillStyle = "#121419"; c.fillRect(0, 0, W, D); c.shadowBlur = 0;
-  // sun heat on the ground
-  c.globalCompositeOperation = "lighter";
-  if (LAYER === "heat") for (const [x, y, r, w] of HOT.concat(HOT_LIVE)) { const gr = c.createRadialGradient(x, y, 0, x, y, r * 1.6);
-    const col = w < 0 ? "88,166,255" : w > .75 ? "255,80,50" : w > .5 ? "255,122,26" : "255,194,51";
-    gr.addColorStop(0, `rgba(${col},${Math.abs(w) * .34})`); gr.addColorStop(1, `rgba(${col},0)`); c.fillStyle = gr; c.fillRect(x - r * 2, y - r * 2, r * 4, r * 4); }
-  c.globalCompositeOperation = "source-over";
   // grid, 2 m and 10 m
   c.lineWidth = px; for (let i = 0; i <= W; i += 2) { c.strokeStyle = i % 10 ? "rgba(255,255,255,.028)" : "rgba(255,255,255,.07)"; c.beginPath(); c.moveTo(i, 0); c.lineTo(i, D); c.stroke(); }
   for (let j = 0; j <= D; j += 2) { c.strokeStyle = j % 10 ? "rgba(255,255,255,.028)" : "rgba(255,255,255,.07)"; c.beginPath(); c.moveTo(0, j); c.lineTo(W, j); c.stroke(); }
@@ -552,8 +546,29 @@ function ingest(m) {
   else if (m.type === "status") { x.st = m; if (m.online === false) { x.offline = true; alert(m.dev, "off"); } }
   dirty = true; }
 let dirty = true;
-function alert(dev, s, txt) { const x = W[dev] || {}; EVENTS.push({ t: Date.now(), d: dev, s, x: x.x, y: x.y, z: x.z || 0, sos: s === "fall" && !!x.sos, test: s === "fall" && !!x.testFall });
+function alert(dev, s, txt) { const x = W[dev] || {}, e = { t: Date.now(), d: dev, s, x: x.x, y: x.y, z: x.z || 0, sos: s === "fall" && !!x.sos, test: s === "fall" && !!x.testFall };
+  if (x.real) { e.src = (bandOf(dev) || {}).kind || "live"; harmSave(e); }   // a hub band: kept in the harm record (Heat layer)
+  EVENTS.push(e);
   feed.unshift({ dev, s, txt: txt || { fall: "Fell down", rest: "Needs a break", off: "Band off" }[s], at: new Date() }); feed = feed.slice(0, 40); }
+/* ---- the harm record (Heat layer): where workers fell, called for help (SOS) or reached heat strain (needs a break) ----
+   From the same alerts as the side panel. Kept: when, where on this map, what, and the source (real band, hub simulator,
+   demo, test feed or this page's simulator). Never who: the Privacy rule allows no per-person history. Entries from the
+   hub's bands are saved in this browser for today's shift, so a reload keeps them; the page's own simulated crew makes
+   its entries again on every load. A fall test from the hub is a drill and is not recorded. */
+const HARM_KEY = "safeflow.harm.v1", HARM_W = { fall: 3, sos: 2, heat: 1 }, HARM_WORD = { fall: "fall", sos: "SOS", heat: "heat strain" };
+const HARM_R = [[0, [255, 194, 51]], [.4, [255, 122, 26]], [1, [255, 59, 78]]];
+const harmKind = e => e.s === "rest" ? "heat" : e.s === "fall" && !e.test ? (e.sos ? "sos" : "fall") : null;
+const HARM_SAVED = (() => { try { const r = JSON.parse(localStorage.getItem(HARM_KEY) || "[]"), now = Date.now();
+  return Array.isArray(r) ? r.filter(e => e && HARM_W[e.k] && e.t >= SHIFT0 && e.t <= now && Number.isFinite(e.x) && Number.isFinite(e.y)) : []; } catch (err) { return []; } })();
+function harmSave(e) { const k = harmKind(e); if (!k || e.x == null) return;
+  HARM_SAVED.push({ t: e.t, x: Math.round(e.x * 10) / 10, y: Math.round(e.y * 10) / 10, z: e.z || 0, k, src: e.src });
+  try { localStorage.setItem(HARM_KEY, JSON.stringify(HARM_SAVED.filter(q => q.t >= SHIFT0).slice(-2000))); } catch (err) { /* storage off or full: kept for this visit only */ } }
+function harmRec() {   // shift to date: [{t, x, y, z, k: fall | sos | heat, src}], the saved hub entries + this visit's simulated ones
+  const out = HARM_SAVED.filter(e => e.t >= SHIFT0);
+  for (const e of EVENTS) { const k = harmKind(e); if (k && !e.src && e.x != null && e.t >= SHIFT0) out.push({ t: e.t, x: e.x, y: e.y, z: e.z || 0, k, src: "sim" }); }
+  return out; }
+function harmIn(list, a) { const n = { fall: 0, sos: 0, heat: 0, live: 0 }; for (const e of list) if (a == null || posArea(e.x, e.y, e.z) === a) { n[e.k]++; if (e.src === "live") n.live++; } return n; }
+const harmTxt = n => n.fall + n.sos + n.heat ? ["fall", "sos", "heat"].filter(k => n[k]).map(k => `${n[k]} ${HARM_WORD[k]}${k === "fall" && n[k] > 1 ? "s" : ""}`).join(" · ") : "none recorded";
 const WD = (x, s) => s === "fall" && x && x.sos ? "SOS" : WORD[s];   // SOS = the worker double-clicked the band button (help, no fall)
 // why a worker needs a break, in words (the band's reasons: environment and sun only, never a body value)
 const whyTxt = x => { const w = (x && x.t && x.t.why) || []; return w.length && w.every(k => k === "sun") ? "Long in hot sun" : "Heat strain is high"; };   // short: the crew row is narrow at 1280 px
@@ -704,20 +719,6 @@ function worker(d, x, s) {
     g.beginPath(); g.ellipse(hd[0], hd[1] - sc * .45, sc * 1.3, sc * 1.0, 0, Math.PI, 0); g.fill();
     g.fillRect(hd[0] - sc * 1.55, hd[1] - sc * .5, sc * 3.1, sc * .45); g.shadowBlur = 0;
     if (tip) g.restore(); } }; }
-const PART = [];
-function particles(dt) { // heat rising from the hottest ground
-  for (const [x, y, r, w] of HOT) if (w > .6 && Math.random() < dt * 9 * w && PART.length < 120) PART.push({ x: x + (Math.random() - .5) * r * 1.4, y: y + (Math.random() - .5) * r * 1.4, z: 0, life: 0, max: 2.5 + Math.random() * 2, sw: Math.random() * 6 });
-  g.globalCompositeOperation = "lighter";
-  for (let i = PART.length - 1; i >= 0; i--) { const q = PART[i]; q.life += dt; q.z += dt * 1.6; if (q.life > q.max) { PART.splice(i, 1); continue; }
-    const p = P(q.x + Math.sin(T * 2 + q.sw) * .4, q.y, q.z), a = Math.sin(Math.PI * q.life / q.max) * .5;
-    g.fillStyle = `rgba(255,140,60,${a})`; g.beginPath(); g.arc(p[0], p[1], Math.max(1, K * .16), 0, 7); g.fill(); }
-  g.globalCompositeOperation = "source-over"; }
-function heatShimmer() { // drifting warm haze over the hottest spots
-  isoT(); g.globalCompositeOperation = "lighter";
-  for (const [x, y, r, w] of HOT) { if (w < .6) continue; const a = .05 + .04 * Math.sin(T * 1.3 + x);
-    const gr = g.createRadialGradient(x + Math.sin(T * .4 + y) * 1.5, y, 0, x, y, r); gr.addColorStop(0, `rgba(255,110,40,${a})`); gr.addColorStop(1, "rgba(255,110,40,0)"); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
-  g.globalCompositeOperation = "source-over"; scrT(); }
-
 function machineRing(M, stop) {
   isoT(); const r = M.r; g.beginPath(); g.arc(M.x, M.y, r, 0, Math.PI * 2);
   if (stop) { g.fillStyle = rgba(C.fall, .14 + .08 * Math.sin(T * 6)); g.fill(); g.strokeStyle = C.fall; g.lineWidth = 2.2 / K; g.stroke(); }
@@ -881,8 +882,8 @@ function frame(nowMs) {
   if (foc) { cam.fx += (foc.x - cam.fx) * e; cam.fy += (foc.y - cam.fy) * e; cam.fz += ((foc.z || 0) - cam.fz) * e; } else cam.fz += (0 - cam.fz) * e;
   camera(); casters(); $("legend").style.opacity = cam.z > 1.15 ? 0 : 1;
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); drawGround(g); scrT();
-  shadows(); if (LAYER === "heat") heatShimmer(); else drawLayer(); drawHL();
-  const zl = zonesLayer(); if (LAYER === "heat") { closeCalls(); particles(dt); }
+  shadows(); drawLayer(); drawHL();
+  const zl = zonesLayer(); if (LAYER === "heat") closeCalls();
   const items = [...towerParts(), tent(), ...props()];
   for (const [id, M] of Object.entries(SITE.mach)) { const stop = machStopped(M); if (M.kind !== "TC") machineRing(M, stop);
     items.push(M.kind === "EX" ? excavator(M, stop) : M.kind === "TC" ? crane(M, stop) : pump(M, stop)); }
@@ -893,7 +894,7 @@ function frame(nowMs) {
   // labels: areas, machines, then only the people who need help
   const boxes = [], hit = (a, b) => a.x < b.x + b.w + 4 && b.x < a.x + a.w + 4 && a.y < b.y + b.h + 3 && b.y < a.y + a.h + 3;
   g.font = "700 12px Inter";
-  for (const [zi, z] of zl.entries()) { const lm = LAYER !== "heat" && LLAB[zi], dw = lm ? 14 : 0;   // a map layer adds its area total to the label
+  for (const [zi, z] of zl.entries()) { const lm = LLAB[zi], dw = lm ? 14 : 0;   // a map layer adds its area total to the label
     const t1 = z.name, t2 = lm ? lm.t : z.lvl === 2 ? " · Crowded" : "", w1 = g.measureText(t1).width, w = w1 + g.measureText(t2).width + 22 + dw, h = 24, x0 = Math.max(8, z.at[0] - w - 6), y0 = z.at[1] - h / 2;
     rr(x0, y0, w, h, 12); g.fillStyle = "rgba(11,12,14,.88)"; g.fill(); g.strokeStyle = `rgba(255,255,255,${z.lvl === 2 || lm ? .6 : .2})`; g.lineWidth = 1; g.stroke();
     g.fillStyle = "#F4F5F7"; g.fillText(t1, x0 + 11, y0 + 16.5);
@@ -1223,7 +1224,15 @@ function buildLayer() {
   layerAt = performance.now(); LGREY = []; LLAB = [];
   const N = FW * FH, img = LCX.createImageData(FW, FH), px = img.data, D = insD();
   const put = (p, rgb, a) => { px[p * 4] = rgb[0]; px[p * 4 + 1] = rgb[1]; px[p * 4 + 2] = rgb[2]; px[p * 4 + 3] = Math.round(Math.max(0, Math.min(1, a)) * 255); };
-  if (LAYER === "inc") {           // falls (x3) and close calls, shift to date, as a smoothed density
+  if (LAYER === "heat") {          // the harm record, shift to date: fall x3, SOS x2, heat strain x1, as a smoothed density
+    const cw = cellWin(SHIFT0), H = harmRec(), src = new Float32Array(N), sg = 1.8, unit = 2 * Math.PI * sg * sg;
+    for (const e of H) src[Math.max(0, Math.min(FH - 1, Math.floor(e.y / FG))) * FW + Math.max(0, Math.min(FW - 1, Math.floor(e.x / FG)))] += HARM_W[e.k];
+    const b = gblur(src, FW, FH, sg);
+    for (let p = 0; p < N; p++) { if (cw.k[cellOfPx(p % FW, Math.floor(p / FW))] < K_MIN) continue; const v = b[p] * unit; if (v > .05) put(p, rampAt(HARM_R, v / 4), Math.min(.88, .14 + v * .45)); }
+    for (let c = 0; c < NC; c++) if (cw.sec[c] > 900 && cw.k[c] < K_MIN) LGREY.push(cellRect(c));
+    for (let a = 0; a < 4; a++) { const n = harmIn(H, a), any = n.fall + n.sos + n.heat;
+      LLAB[a] = D.PN[a] < K_MIN ? FEW : { t: harmTxt(n), c: n.fall + n.sos ? "#FF3B4E" : any ? "#FF7A1A" : "#5B5F68", dim: !any }; }
+  } else if (LAYER === "inc") {    // falls (x3) and close calls, shift to date, as a smoothed density
     const cw = cellWin(SHIFT0), src = new Float32Array(N), sg = 1.6, unit = 2 * Math.PI * sg * sg;
     for (const [x, y, w] of [...D.close.map(c => [c.x, c.y, 1]), ...D.falls.map(f => [f.x, f.y, 3])]) src[Math.max(0, Math.min(FH - 1, Math.floor(y / FG))) * FW + Math.max(0, Math.min(FW - 1, Math.floor(x / FG)))] += w;
     const b = gblur(src, FW, FH, sg);
@@ -1269,6 +1278,9 @@ function drawHL() {   // "Show on map" from a Where to improve card
   if (!HL || HL.until < Date.now() || HL.a > 3) return; const [x, y, w, d] = SITE.zones[HL.a];
   isoT(); g.strokeStyle = `rgba(255,255,255,${(.6 + .4 * Math.sin(T * 6)).toFixed(2)})`; g.lineWidth = 3.2 / K; g.beginPath(); g.roundRect(x - .8, y - .8, w + 1.6, d + 1.6, 2.6); g.stroke(); scrT(); }
 function mapTip(a) { const D = insD();
+  if (LAYER === "heat") { if (D.PN[a] < K_MIN) return `${AREA[a]}\nFewer than 5 people here today: not shown`;
+    const n = harmIn(harmRec(), a), tot = n.fall + n.sos + n.heat;
+    return `${AREA[a]} · shift to date\n${harmTxt(n)}${tot ? `\n${n.live ? `${n.live} from real bands, ${tot - n.live} simulated` : "All simulated"}` : ""}\nMap weight: fall 3, SOS 2, heat strain 1 · fall tests not recorded`; }
   if (LAYER === "inc") { if (D.PN[a] < K_MIN) return `${AREA[a]}\nFewer than 5 people here today: not shown`;
     const cc = D.close.filter(c => posArea(c.x, c.y, 0) === a).length, f = D.falls.filter(e => posArea(e.x, e.y, e.z || 0) === a).length;
     return `${AREA[a]} · shift to date\n${f} fall${f === 1 ? "" : "s"} · ${cc} close call${cc === 1 ? "" : "s"}\nUp to ${D.PN[a]} people here at a time`; }
@@ -1281,11 +1293,12 @@ function mapTip(a) { const D = insD();
     // same denominator as the map label: share of WORKING time (breaks apart)
     return `${AREA[a]} crew · last hour · share of working time\n${ACTW.map((w, i) => `${i ? w : "Still"} ${Math.round(A.wact[i] / tw * 100)}%`).join(" · ")}\nOn a break ${Math.round(A.brk / Math.max(1, A.sec) * 100)}% of all time · from band motion, estimated`; }
   return null; }
-const RAMP = { sun: "linear-gradient(90deg,#3A3F48,#C9A227,#FFD34D)", fat: "linear-gradient(90deg,#FF3B4E 20%,#FF7A1A 40%,#FFC233 60%,#2FE0B5 90%)", heat: "linear-gradient(90deg,#3A3F48,#8A6A3E,#FF8A1F)", inc: "linear-gradient(90deg,rgba(120,24,38,.6),#FF3B4E,#FFC4C8)" };
+const RAMP = { sun: "linear-gradient(90deg,#3A3F48,#C9A227,#FFD34D)", fat: "linear-gradient(90deg,#FF3B4E 20%,#FF7A1A 40%,#FFC233 60%,#2FE0B5 90%)", heat: "linear-gradient(90deg,#FFC233,#FF7A1A 40%,#FF3B4E)", inc: "linear-gradient(90deg,rgba(120,24,38,.6),#FF3B4E,#FFC4C8)" };
 function layerLegend() { const D = insD(), few = `<span class="hide-s"><i class="sw hatch"></i>Fewer than 5 people</span>`;
-  const cap = { sun: ["Hot sun", "share of work time · label: minutes to shade"], heat: ["Ground heat today", "sun exposure, estimated"], inc: ["Falls and close calls", "where, shift to date"], fat: ["Crew fatigue", "average per crew area, now, estimated"], act: ["Work load", "last hour, from band motion"] }[LAYER];
+  const cap = { sun: ["Hot sun", "share of work time · label: minutes to shade"], heat: ["Injuries and heat strain", "where, shift to date · positions simulated"], inc: ["Falls and close calls", "where, shift to date"], fat: ["Crew fatigue", "average per crew area, now, estimated"], act: ["Work load", "last hour, from band motion"] }[LAYER];
   $("lyrCap").innerHTML = `<b>${cap[0]}</b><span>${cap[1]}</span>`;
-  $("lyrScale").innerHTML = LAYER === "heat" ? `<span>Cooler</span><i class="rmp" style="background:${RAMP.heat}"></i><span>Hotter</span>`
+  $("lyrScale").innerHTML = LAYER === "heat" ? (() => { const n = harmIn(harmRec());
+        return `<span>Fewer</span><i class="rmp" style="background:${RAMP.heat}"></i><span>More</span><span><b>${n.fall}</b>fall${n.fall === 1 ? "" : "s"} · <b>${n.sos}</b>SOS · <b>${n.heat}</b>heat strain</span>` + few; })()
     : LAYER === "inc" ? `<span>Fewer</span><i class="rmp" style="background:${RAMP.inc}"></i><span>More</span><span><b>${D.falls.length}</b>fall${D.falls.length === 1 ? "" : "s"} · <b>${D.close.length}</b>close call${D.close.length === 1 ? "" : "s"}</span>${few}`
     : LAYER === "sun" ? (() => { const sk = D.band.sk, m = sk.length >= K_MIN ? median(sk.map(v => v.min)) : null;
         return `<span>None</span><i class="rmp" style="background:${RAMP.sun}"></i><span>Most</span><span><b>${D.onSite >= K_MIN && m != null ? Math.round(m) + " min" : "–"}</b>to shade, median</span>` + few; })()
@@ -1438,7 +1451,7 @@ function showTip(text, x, y) { const [h, ...r] = String(text).split("\n"); tipEl
   const w = tipEl.offsetWidth, ht = tipEl.offsetHeight; tipEl.style.transform = `translate(${Math.max(8, Math.min(innerWidth - w - 8, x + 14))}px,${y + 18 + ht > innerHeight - 6 ? y - ht - 12 : y + 18}px)`; }
 function hideTip() { tipEl.classList.remove("on"); }
 document.addEventListener("mousemove", e => { if (e.target === cv) return; const el = e.target.closest && e.target.closest("[data-tip]"); if (el) showTip(el.dataset.tip, e.clientX, e.clientY); else hideTip(); });
-cv.addEventListener("mousemove", e => { if (MODE !== "live" || LAYER === "heat") return hideTip(); const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+cv.addEventListener("mousemove", e => { if (MODE !== "live") return hideTip(); const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
   if (hits.some(h => Math.hypot(h.x - mx, h.y - my) < 28)) return hideTip();
   const u = (mx - OX) / (CS * K), v = (my - OY) / (SN * K), x = (u + v) / 2, y = (v - u) / 2;
   if (x < 0 || y < 0 || x > SITE.w || y > SITE.d) return hideTip();
@@ -1458,7 +1471,7 @@ const privOpen = on => { $("privPop").classList.toggle("on", on); $("privBtn").s
 $("privBtn").onclick = e => { e.stopPropagation(); privOpen(!$("privPop").classList.contains("on")); };
 document.addEventListener("click", e => { if (!e.target.closest("#privPop, #privBtn")) privOpen(false); });
 addEventListener("keydown", e => { if (e.key === "Escape") privOpen(false); });
-setInterval(() => { if (MODE === "ins") renderIns(); else if (LAYER !== "heat") layerLegend(); }, 2000);
+setInterval(() => { if (MODE === "ins") renderIns(); else layerLegend(); }, 2000);
 { const q = new URLSearchParams(location.search); if (q.get("layer") in { heat: 1, sun: 1, inc: 1, fat: 1, act: 1 }) LAYER = q.get("layer"); if (q.get("view") === "insights") MODE = "ins"; }
 
 $("src").onclick = () => $("connect").classList.add("on"); $("cancel").onclick = () => $("connect").classList.remove("on");

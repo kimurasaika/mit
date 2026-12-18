@@ -50,11 +50,11 @@ else "Simulated crew", "No band online" (real bands only) or "Hub offline".
 ### Map layers (Live, bottom left)
 
 Smooth blobs per area or 8 m ground cell, never a dot per person. Hover an area for its numbers
-(Incidents, Fatigue, Activity). The white close-call dots and their legend item show on Heat only.
+(Heat, Incidents, Fatigue, Activity). The white close-call dots and their legend item show on Heat only.
 
 | layer | what it shows | from |
 |---|---|---|
-| **Heat** | ground heat today (sun exposure, estimated), plus a spot at the real worker | simulated site model; the real band's heat `risk` only (ok / caution / warning / danger) |
+| **Heat** | injuries and heat strain, shift to date, where they happened: falls (weight 3), SOS help calls (2), Needs a break (1). A fall test from the hub is a drill and is not recorded | the same alerts as the side panel. Real bands' entries are kept in the browser for the day (`localStorage` `safeflow.harm.v1`: when, where, what, source; never who), so a reload keeps them; the simulated crew's are made again on each load. Positions are simulated (no location tags) |
 | **Incidents** | falls and close calls, shift to date, where they happened | the band's fall flow; close call = inside a machine's danger zone |
 | **Fatigue** | average crew fatigue per crew area, now | REC model from movement and rest, estimated |
 | **Activity** | work load, last hour, share of working time (rest / light / moderate / heavy) | band motion, estimated |
@@ -86,7 +86,7 @@ Hover a KPI tile for its method. A fall shows a red "Worker N fell · Show live 
   Insights are empty. That is the rule working.
 - What Insights keep: per 10-minute slot, by area and by 8 m cell, time totals and how many different people.
   Band ids live only while the slot is open (10 min); then only the number stays.
-- The heat spot that follows the real worker comes from the band's heat risk (safety status), never from body data.
+- The Heat layer's record keeps when, where, what (fall, SOS, heat strain) and the source, never who: no per-person history.
 
 ## 3D site: site lead view
 
@@ -206,9 +206,6 @@ commands (Send break, drawer button) to `POST /api/cmd`:
   and it also clears the simulated shift history;
 - "Fell down" from the band's fall flow at **countdown / help** (the `fall` event fires at the first knock,
   which the band may still cancel); a cancel or help cleared on the band ends it and sends their helpers back;
-- a heat spot on their ground follows the real worker, from the band's heat `risk` only (never skin, core or
-  heart rate). It goes in the page's `HOT_LIVE` (drawn on the Heat layer only), so it does not change the
-  simulated WBGT or the rest targets;
 - `window.SFBridge` (`LIVE`, `SIM`, `hubUp`, `bands`) tells Insights where its data comes from; the real band
   counts in the site totals like everyone else (from page open; earlier in the shift is simulated);
 - their MQTT connect box is replaced by the hub stream (no internet, no WebSocket broker needed).
@@ -236,8 +233,7 @@ Still open for the team's pages (their code; the bridge works around the first t
 - Same kind of page (takes data API v1 messages in a function): copy it to `views/`, add
   `<script src="../team-bridge.js" defer></script>` before `</head>`, and if its function names change
   (`ingest`, `send`, `window.__sf.onBandMessage`), change the two detectors at the end of `team-bridge.js`.
-  The bridge draws the real worker's heat spot only if the page has a `HOT_LIVE` array; it also clears
-  `HIST`, `EVENTS`, `CLOSE` and calls `insReset()` on `?sim=0` when they exist.
+  The bridge clears `HIST`, `EVENTS`, `CLOSE` and calls `insReset()` on `?sim=0` when they exist.
 - A page with no message input (only its own simulator): read the site snapshot instead, with
   `safeflow-live.js`:
 

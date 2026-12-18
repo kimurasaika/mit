@@ -13,7 +13,6 @@
  *   - "Fell down" from the band's fall flow: countdown or help (not the first knock, which may still be
  *     cancelled); a cancel / help cleared on the band ends it and sends the helpers back;
  *   - its "Send break" / drawer buttons reach the real band (vibrate) through the hub;
- *   - a heat spot on the ground follows the real worker, from the band's heat risk only (never body data);
  *   - window.SFBridge {LIVE, SIM, hubUp, bands} tells the page's Insights where its data comes from
  *     (the real band counts in the site totals like everyone else); ?sim=0 also clears the simulated history.
  *   - kit band (17 Dec): help from the band button (SOS, double click) shows as "SOS", not a fall; every band
@@ -67,11 +66,10 @@
 
   // ------------------------------------------------------------------ site-lead.html
   function siteLead() {
-    /* global ingest, send, W, S, RS, feed, spot, simT, HOT_LIVE, dirty, $, HIST, EVENTS, CLOSE, insReset */
+    /* global ingest, send, W, S, RS, feed, spot, simT, dirty, $, HIST, EVENTS, CLOSE, insReset */
     const simIngest = ingest, simSend = send;
     const taken = new Map();           // team worker id -> real dev
     const fallSt = {};                 // real dev -> last fall_st
-    const heat = {};                   // team worker id -> its HOT entry
     const seen = new Map();            // real dev -> time of its last message (is a band online now?)
     // real dev -> equipment facts for the page's band health (never body data, never the IP):
     // link (usb | wifi | sim, from the hub's route), sim (hub --sim band), test (a test feed's route), demo (band demo mode), fw,
@@ -183,24 +181,12 @@
         // straight from none to help (no check / countdown) = the SOS double click
         if ((now === "countdown" || now === "help") && prev !== "countdown" && prev !== "help") fell(id, m.dev, now === "help" && prev === "none");
         if (now === "none" && (prev === "countdown" || prev === "help")) clearFall(id, "Back up");
-        warm(id, m);
       }
     }
 
-    // the heat map from our data: a spot on the ground at the real worker, from the band's heat RISK only
-    // (ok / caution / warning / danger = safety status). Never from body data (skin, core, heart rate): those
-    // stay on the worker's own phone. The spot goes in the page's HOT_LIVE (drawn on the Heat layer only),
-    // not in HOT, so it does not change the page's simulated ground heat / WBGT or the rest targets.
-    function warm(id, m) {
-      const x = W[id]; if (!x || typeof HOT_LIVE === "undefined") return;
-      let h = heat[id];
-      if (!h) { h = [x.x, x.y, 9, 0]; heat[id] = h; HOT_LIVE.push(h); }
-      h[3] = { ok: 0.25, caution: 0.5, warning: 0.8, danger: 0.95 }[m.risk] ?? 0.25;
-    }
     setInterval(() => {
       for (const id of taken.keys()) {
         const x = W[id], s = S[id];
-        if (x && heat[id]) { heat[id][0] = x.x; heat[id][1] = x.y; }
         // keep their simulator from walking the real worker to the shade tent (the band decides breaks)
         if (s && !(x && x.fallUntil > Date.now())) { s.state = "working"; s.core = 37.2; s.flagged = false; s.reminded = false; }
       }
